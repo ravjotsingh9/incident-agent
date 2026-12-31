@@ -1,0 +1,259 @@
+{
+ "version": "0.4",
+ "names": {
+  "console": {
+   "ConsoleExtension": {
+    "call": "(name: 'str', title: 'str', static_dir: 'Path', static_files: 'Mapping[str, str]', module: 'str', routes: 'Mapping[tuple[str, str], HandlerFn]' = <factory>, overview: 'Optional[Callable[[Store], dict[str, Any]]]' = None) -> None"
+   },
+   "close_open_work": "(store: 'Store', seconds: 'float' = 3.0) -> 'tuple[int, int]'",
+   "serve_console": "(extensions: 'Iterable[ConsoleExtension]' = ()) -> 'int'",
+   "wait_until_clear": "(store: 'Store', investigation_ids: 'set[str]', seconds: 'float' = 6.0) -> 'bool'"
+  },
+  "investigation": {
+   "Environment": {
+    "call": "(name: 'str', toolsets: 'tuple[str, ...]', lead_system: 'str', diagnosis_prompt: 'str', diagnosis_reprompt: 'str', cause_categories: 'tuple[str, ...]', hypotheses: 'Callable[[str], list[str]]', first_lookups: 'Callable[[Look, dict[str, Any], str], None]', lead_turns: 'int' = 2, compaction_chars: 'int' = 40000, fault_is_given: 'bool' = False, no_fault_checks: 'tuple[str, ...]' = (), verifier_checks: 'dict[str, str]' = <factory>, follow_up: 'Optional[Callable[[Look, dict[str, Any], dict[str, Any], list[dict[str, Any]]], None]]' = None, on_live_start: 'Optional[Callable[[Any, str], None]]' = None, services: 'tuple[str, ...]' = (), namespaces_read: 'Optional[Callable[[str, list[dict[str, Any]]], set[str]]]' = None) -> None",
+    "read_only_tools": "property",
+    "schemas": "(self, verifier: 'bool' = False) -> 'list[dict[str, Any]]'",
+    "sources": "property",
+    "tools": "property"
+   },
+   "InvestigationRuntime": {
+    "call": "(task: 'dict[str, Any]', llm: 'Optional[Any]' = None, tool_runner: 'Optional[Callable[[dict[str, Any]], Any]]' = None, store: 'Optional[Store]' = None, investigation_id: 'Optional[str]' = None, fail_sources: 'Optional[set[str]]' = None, replay: 'Optional[bool]' = None, offline: 'bool' = False, environment: 'Optional[Environment]' = None, connections: 'Optional[Mapping[str, Any]]' = None, still_owned: 'Optional[Callable[[], None]]' = None, system: 'Optional[System]' = None) -> 'None'",
+    "calls": "property",
+    "cost": "property",
+    "run": "(self) -> 'str'",
+    "tokens": "property"
+   },
+   "KUBERNETES": "Environment",
+   "Look": {
+    "call": "(*args, **kwargs)"
+   },
+   "ProviderFailed": {
+    "call": "(message: 'str', retryable: 'bool' = True) -> 'None'"
+   },
+   "ROLE_MODELS": "dict",
+   "RequestRateLimiter": {
+    "call": "(limit: 'int' = 10, window_seconds: 'float' = 60.0, total: 'Optional[int]' = None) -> 'None'",
+    "acquire": "(self, deadline: 'Optional[float]' = None) -> 'None'"
+   },
+   "RoleModels": {
+    "call": "(adapters: 'dict[str, Any]') -> 'None'",
+    "for_role": "(self, role: 'str') -> 'Any'"
+   },
+   "SERVICE_NAME": "str",
+   "UNTRUSTED_RULE": "str",
+   "count_tokens": "(payload: 'Any') -> 'int'",
+   "kubernetes_environment": "(cause_categories: 'tuple[str, ...]' = (), name: 'str' = 'kubernetes') -> 'Environment'",
+   "live_capture_path": "(investigation_id: 'str') -> 'Path'",
+   "live_models": "(environment: 'Optional[Environment]' = None, rate_limiter: 'Optional[RequestRateLimiter]' = None) -> 'RoleModels'",
+   "local_task": "(task_id: 'str', system: 'Optional[System]' = None) -> 'dict[str, str]'",
+   "missing_credentials": "(provider: 'Optional[str]' = None) -> 'Optional[str]'",
+   "run_with_capture": "(run: Callable[[], str], task: dict[str, typing.Any], investigation_id: str) -> str",
+   "service_environment": "(services: 'tuple[str, ...]', cause_categories: 'tuple[str, ...]', name: 'str' = 'services', on_live_start: 'Optional[Callable[[Any, str], None]]' = None) -> 'Environment'"
+  },
+  "local": {
+   "poll_pending": "(store: 'Optional[Store]', executors: 'Executors', now: 'Optional[float]' = None) -> 'None'",
+   "process_one": "(store: incident_agent.storage.store.Store, worker_id: Optional[str] = None, live: bool = False, system: Optional[incident_agent.shared.system.System] = None) -> Optional[dict[str, Any]]",
+   "start_core_services": "(store: incident_agent.storage.store.Store, token: str, executors: Callable[[], incident_agent.remediation.remediation.RemediationExecutor], extensions: Iterable[incident_agent.console.extension.ConsoleExtension] = ()) -> dict[str, typing.Any]"
+  },
+  "remediation": {
+   "HealthProbe": {
+    "call": "(*args, **kwargs)",
+    "check": "(self) -> 'dict[str, Any]'"
+   },
+   "RemediationExecutor": {
+    "call": "(store: 'Store', driver: 'StateDriver', health: 'HealthProbe', identity: 'str' = 'remediator', policy_path: 'Optional[Path]' = None, locks: 'Optional[RemediationLocks]' = None, owner: 'str' = 'remediator-', system: 'Optional[System]' = None) -> 'None'",
+    "approve": "(self, action_id: 'str', actor: 'str') -> 'dict[str, Any]'",
+    "can_resume": "(self, action_id: 'str') -> 'bool'",
+    "deny": "(self, action_id: 'str', actor: 'str') -> 'dict[str, Any]'",
+    "execute": "(self, action: 'dict[str, Any]', actor: 'str' = 'remediator', policy: 'Optional[dict[str, Any]]' = None) -> 'dict[str, Any]'",
+    "request": "(self, investigation: 'dict[str, Any]', action: 'str', service: 'str', actor: 'str' = 'remediator') -> 'dict[str, Any]'",
+    "resume": "(self, action: 'dict[str, Any]', actor: 'str' = 'remediator') -> 'dict[str, Any]'",
+    "supersede": "(self, action: 'dict[str, Any]') -> 'bool'"
+   },
+   "RemediationLocks": {
+    "call": "(decision: 'Any' = <factory>, execution: 'Any' = <factory>) -> None"
+   },
+   "StateDriver": {
+    "call": "(*args, **kwargs)",
+    "apply": "(self, action: 'str', service: 'str', before: 'Optional[Callable[[list[list[Any]]], None]]' = None) -> 'list[list[Any]]'",
+    "restore": "(self, prior: 'list[list[Any]]') -> 'None'"
+   },
+   "recovered": "(health: 'dict[str, Any]', services: 'tuple[str, ...]') -> 'bool'",
+   "serve_remediator": "(executors_for: 'Callable[[Any], Executors]') -> 'int'"
+  },
+  "services": {
+   "JsonHandler": {
+    "call": "(request, client_address, server)",
+    "do_GET": "(self) -> 'None'",
+    "do_POST": "(self) -> 'None'",
+    "handle": "(self) -> 'None'",
+    "log_message": "(self, format: 'str', *args: 'Any') -> 'None'",
+    "read_body": "(self) -> 'bytes'",
+    "read_json": "(self) -> 'dict[str, Any]'",
+    "send_failure": "(self, status: 'int', exc: 'BaseException', message: 'str' = 'internal error') -> 'None'",
+    "send_json": "(self, status: 'int', payload: 'Any') -> 'None'",
+    "send_text": "(self, status: 'int', body: 'str', content_type: 'str' = 'text/plain') -> 'None'",
+    "store": "property"
+   },
+   "RequestError": {
+    "call": "(status: 'int', message: 'str') -> 'None'"
+   },
+   "atomic_write_json": "(path: 'Path', payload: 'Any') -> 'None'",
+   "client_span": "(name: 'str', **attributes: 'Any') -> 'Iterator[Any]'",
+   "inject_headers": "(headers: 'Optional[Mapping[str, str]]' = None) -> 'dict[str, str]'",
+   "load_dotenv": "(path: 'Optional[Path]' = None) -> 'None'",
+   "load_simple_yaml": "(path: 'Path') -> 'dict[str, Any]'",
+   "require_str": "(payload: 'dict[str, Any]', name: 'str') -> 'str'",
+   "serve": "(handler_cls: 'type[JsonHandler]', host: 'str', port: 'int', state: 'Optional[dict[str, Any]]' = None) -> '_Server'",
+   "server_url": "(server: 'ThreadingHTTPServer') -> 'str'",
+   "setup_service_tracing": "(service_name: 'str') -> 'None'",
+   "start_in_thread": "(server: 'ThreadingHTTPServer') -> 'None'"
+  },
+  "storage": {
+   "MemoryStore": {
+    "call": "(persist_path: 'Optional[Path]' = None, system: 'Optional[System]' = None) -> 'None'",
+    "accept_alerts": "(self, alerts: 'list[dict[str, Any]]', delay_seconds: 'float' = 0.0) -> 'list[dict[str, Any]]'",
+    "add_evidence": "(self, investigation_id: 'str', tool_name: 'str', args: 'dict[str, Any]', payload: 'Any', summary: 'str', handle: 'Optional[str]' = None, lease_token: 'Optional[str]' = None) -> 'dict[str, Any]'",
+    "add_hypothesis": "(self, investigation_id: 'str', statement: 'str', status: 'str', evidence_ids: 'list[str]', lease_token: 'Optional[str]' = None) -> 'dict[str, Any]'",
+    "add_llm_turn": "(self, investigation_id: 'str', role: 'str', provider: 'str', model: 'str', input_tokens: 'int', output_tokens: 'int', cost: 'float', lease_token: 'Optional[str]' = None) -> 'dict[str, Any]'",
+    "alerts_for": "(self, investigation_id: 'str') -> 'list[dict[str, Any]]'",
+    "audit": "(self, actor: 'str', event: 'str', detail: 'dict[str, Any]', investigation_id: 'Optional[str]' = None) -> 'dict[str, Any]'",
+    "budget": "(self, investigation_id: 'str') -> 'dict[str, Any]'",
+    "claim": "(self, worker_id: 'str', lease_seconds: 'float' = 30.0, skip_investigation_ids: 'Optional[set[str]]' = None) -> 'Optional[dict[str, Any]]'",
+    "claim_action": "(self, action_id: 'str', owner: 'str', seconds: 'float') -> 'Optional[dict[str, Any]]'",
+    "claim_deliveries": "(self, channels: 'Iterable[str]', limit: 'int' = 20) -> 'list[dict[str, Any]]'",
+    "close": "(self) -> 'None'",
+    "complete_job": "(self, investigation_id: 'str', lease_token: 'Optional[str]' = None, **fields: 'Any') -> 'dict[str, Any]'",
+    "create_action": "(self, action: 'dict[str, Any]', checks: 'list[dict[str, Any]]', claim: 'Optional[tuple[str, float]]' = None) -> 'Optional[dict[str, Any]]'",
+    "enqueue_notification": "(self, investigation_id: 'str', kind: 'str', body: 'dict[str, Any]', lease_token: 'Optional[str]' = None) -> 'dict[str, Any]'",
+    "ensure_investigation": "(self, investigation_id: 'str', service: 'str' = 'unknown') -> 'dict[str, Any]'",
+    "finish_delivery": "(self, notification_id: 'str', channel: 'str', error: 'Optional[str]' = None, retry_seconds: 'float' = 0.0) -> 'None'",
+    "get_action": "(self, action_id: 'str') -> 'Optional[dict[str, Any]]'",
+    "get_approval": "(self, action_id: 'str') -> 'Optional[dict[str, Any]]'",
+    "get_dependencies": "(self, service: 'str') -> 'list[dict[str, Any]]'",
+    "get_dependents": "(self, service: 'str') -> 'list[str]'",
+    "get_evidence": "(self, investigation_id: 'str', handle: 'str') -> 'Optional[dict[str, Any]]'",
+    "get_investigation": "(self, investigation_id: 'str') -> 'Optional[dict[str, Any]]'",
+    "get_notes": "(self, service: 'str') -> 'list[dict[str, Any]]'",
+    "heartbeat": "(self, investigation_id: 'str', lease_token: 'str', lease_seconds: 'float' = 30.0) -> 'None'",
+    "last_action_at": "(self, service: 'str', exclude_action_id: 'Optional[str]' = None) -> 'Optional[float]'",
+    "list_actions": "(self, investigation_id: 'Optional[str]' = None, status: 'Optional[str]' = None, limit: 'int' = 100) -> 'list[dict[str, Any]]'",
+    "list_approvals": "(self, action_ids: 'list[str]') -> 'list[dict[str, Any]]'",
+    "list_audit": "(self, investigation_id: 'Optional[str]' = None, limit: 'int' = 100) -> 'list[dict[str, Any]]'",
+    "list_deliveries": "(self, notification_id: 'str') -> 'list[dict[str, Any]]'",
+    "list_evidence": "(self, investigation_id: 'str') -> 'list[dict[str, Any]]'",
+    "list_feedback": "(self, investigation_id: 'str') -> 'list[dict[str, Any]]'",
+    "list_hypotheses": "(self, investigation_id: 'str') -> 'list[dict[str, Any]]'",
+    "list_investigations": "(self, status: 'Optional[str]' = None, open_only: 'bool' = False, limit: 'int' = 100, offset: 'int' = 0) -> 'list[dict[str, Any]]'",
+    "list_llm_turns": "(self, investigation_id: 'str') -> 'list[dict[str, Any]]'",
+    "list_notifications": "(self, investigation_id: 'Optional[str]' = None, limit: 'int' = 50, before: 'Optional[int]' = None) -> 'list[dict[str, Any]]'",
+    "list_policy_checks": "(self, action_ids: 'list[str]') -> 'list[dict[str, Any]]'",
+    "pending_notifications": "(self) -> 'list[dict[str, Any]]'",
+    "release_action": "(self, action_id: 'str', owner: 'str') -> 'None'",
+    "requeue_job": "(self, investigation_id: 'str', lease_token: 'Optional[str]' = None, delay_seconds: 'float' = 0.0) -> 'None'",
+    "save_feedback": "(self, investigation_id: 'str', rating: 'str', actor: 'str') -> 'dict[str, Any]'",
+    "save_policy_checks": "(self, action_id: 'str', checks: 'list[dict[str, Any]]', stage: 'str' = 'execution') -> 'None'",
+    "stop_investigation": "(self, investigation_id: 'str', actor: 'str') -> 'Optional[dict[str, Any]]'",
+    "transition_action": "(self, action_id: 'str', expected: 'str', status: 'str', approval: 'Optional[dict[str, str]]' = None, claim: 'Optional[tuple[str, float]]' = None, close: 'Optional[tuple[str, dict[str, Any]]]' = None, **fields: 'Any') -> 'Optional[dict[str, Any]]'",
+    "update_investigation": "(self, investigation_id: 'str', lease_token: 'Optional[str]' = None, **fields: 'Any') -> 'dict[str, Any]'"
+   },
+   "Store": {
+    "call": "(*args, **kwargs)",
+    "accept_alerts": "(self, alerts: 'list[dict[str, Any]]', delay_seconds: 'float' = 0.0) -> 'list[dict[str, Any]]'",
+    "add_evidence": "(self, investigation_id: 'str', tool_name: 'str', args: 'dict[str, Any]', payload: 'Any', summary: 'str', handle: 'Optional[str]' = None, lease_token: 'Optional[str]' = None) -> 'dict[str, Any]'",
+    "add_hypothesis": "(self, investigation_id: 'str', statement: 'str', status: 'str', evidence_ids: 'list[str]', lease_token: 'Optional[str]' = None) -> 'dict[str, Any]'",
+    "add_llm_turn": "(self, investigation_id: 'str', role: 'str', provider: 'str', model: 'str', input_tokens: 'int', output_tokens: 'int', cost: 'float', lease_token: 'Optional[str]' = None) -> 'dict[str, Any]'",
+    "alerts_for": "(self, investigation_id: 'str') -> 'list[dict[str, Any]]'",
+    "audit": "(self, actor: 'str', event: 'str', detail: 'dict[str, Any]', investigation_id: 'Optional[str]' = None) -> 'dict[str, Any]'",
+    "budget": "(self, investigation_id: 'str') -> 'dict[str, Any]'",
+    "claim": "(self, worker_id: 'str', lease_seconds: 'float' = 30.0, skip_investigation_ids: 'Optional[set[str]]' = None) -> 'Optional[dict[str, Any]]'",
+    "claim_action": "(self, action_id: 'str', owner: 'str', seconds: 'float') -> 'Optional[dict[str, Any]]'",
+    "claim_deliveries": "(self, channels: 'Iterable[str]', limit: 'int' = 20) -> 'list[dict[str, Any]]'",
+    "close": "(self) -> 'None'",
+    "complete_job": "(self, investigation_id: 'str', lease_token: 'Optional[str]' = None, **fields: 'Any') -> 'dict[str, Any]'",
+    "create_action": "(self, action: 'dict[str, Any]', checks: 'list[dict[str, Any]]', claim: 'Optional[tuple[str, float]]' = None) -> 'Optional[dict[str, Any]]'",
+    "enqueue_notification": "(self, investigation_id: 'str', kind: 'str', body: 'dict[str, Any]', lease_token: 'Optional[str]' = None) -> 'dict[str, Any]'",
+    "ensure_investigation": "(self, investigation_id: 'str', service: 'str' = 'unknown') -> 'dict[str, Any]'",
+    "finish_delivery": "(self, notification_id: 'str', channel: 'str', error: 'Optional[str]' = None, retry_seconds: 'float' = 0.0) -> 'None'",
+    "get_action": "(self, action_id: 'str') -> 'Optional[dict[str, Any]]'",
+    "get_approval": "(self, action_id: 'str') -> 'Optional[dict[str, Any]]'",
+    "get_dependencies": "(self, service: 'str') -> 'list[dict[str, Any]]'",
+    "get_dependents": "(self, service: 'str') -> 'list[str]'",
+    "get_evidence": "(self, investigation_id: 'str', handle: 'str') -> 'Optional[dict[str, Any]]'",
+    "get_investigation": "(self, investigation_id: 'str') -> 'Optional[dict[str, Any]]'",
+    "get_notes": "(self, service: 'str') -> 'list[dict[str, Any]]'",
+    "heartbeat": "(self, investigation_id: 'str', lease_token: 'str', lease_seconds: 'float' = 30.0) -> 'None'",
+    "last_action_at": "(self, service: 'str', exclude_action_id: 'Optional[str]' = None) -> 'Optional[float]'",
+    "list_actions": "(self, investigation_id: 'Optional[str]' = None, status: 'Optional[str]' = None, limit: 'int' = 100) -> 'list[dict[str, Any]]'",
+    "list_approvals": "(self, action_ids: 'list[str]') -> 'list[dict[str, Any]]'",
+    "list_audit": "(self, investigation_id: 'Optional[str]' = None, limit: 'int' = 100) -> 'list[dict[str, Any]]'",
+    "list_deliveries": "(self, notification_id: 'str') -> 'list[dict[str, Any]]'",
+    "list_evidence": "(self, investigation_id: 'str') -> 'list[dict[str, Any]]'",
+    "list_feedback": "(self, investigation_id: 'str') -> 'list[dict[str, Any]]'",
+    "list_hypotheses": "(self, investigation_id: 'str') -> 'list[dict[str, Any]]'",
+    "list_investigations": "(self, status: 'Optional[str]' = None, open_only: 'bool' = False, limit: 'int' = 100, offset: 'int' = 0) -> 'list[dict[str, Any]]'",
+    "list_llm_turns": "(self, investigation_id: 'str') -> 'list[dict[str, Any]]'",
+    "list_notifications": "(self, investigation_id: 'Optional[str]' = None, limit: 'int' = 50, before: 'Optional[int]' = None) -> 'list[dict[str, Any]]'",
+    "list_policy_checks": "(self, action_ids: 'list[str]') -> 'list[dict[str, Any]]'",
+    "pending_notifications": "(self) -> 'list[dict[str, Any]]'",
+    "release_action": "(self, action_id: 'str', owner: 'str') -> 'None'",
+    "requeue_job": "(self, investigation_id: 'str', lease_token: 'Optional[str]' = None, delay_seconds: 'float' = 0.0) -> 'None'",
+    "save_feedback": "(self, investigation_id: 'str', rating: 'str', actor: 'str') -> 'dict[str, Any]'",
+    "save_policy_checks": "(self, action_id: 'str', checks: 'list[dict[str, Any]]', stage: 'str' = 'execution') -> 'None'",
+    "stop_investigation": "(self, investigation_id: 'str', actor: 'str') -> 'Optional[dict[str, Any]]'",
+    "transition_action": "(self, action_id: 'str', expected: 'str', status: 'str', approval: 'Optional[dict[str, str]]' = None, claim: 'Optional[tuple[str, float]]' = None, close: 'Optional[tuple[str, dict[str, Any]]]' = None, **fields: 'Any') -> 'Optional[dict[str, Any]]'",
+    "update_investigation": "(self, investigation_id: 'str', lease_token: 'Optional[str]' = None, **fields: 'Any') -> 'dict[str, Any]'"
+   },
+   "build_store": "(dsn: 'Optional[str]' = None, persist_path: 'Optional[str | Path]' = None, system: 'Optional[System]' = None) -> 'Store'",
+   "migrate": "(conn: 'Any', system: 'Optional[System]' = None) -> 'list[int]'"
+  },
+  "system": {
+   "Action": {
+    "call": "(effect: 'str', target: 'str' = '', settle_seconds: 'float' = 300.0) -> None"
+   },
+   "ConfigurationError": {
+    "call": "()"
+   },
+   "FollowUp": {
+    "call": "(after: 'Playbook', run: 'Playbook', needed_when_false: 'str') -> None"
+   },
+   "KnownAlert": {
+    "call": "(task_id: 'str', service: 'str', alert_name: 'str', metric: 'str', threshold: 'str') -> None"
+   },
+   "Playbook": {
+    "call": "(action: 'str', service: 'str') -> None"
+   },
+   "System": {
+    "call": "(name: 'str' = 'unconfigured', services: 'tuple[str, ...]' = (), dependencies: 'tuple[tuple[str, str, str], ...]' = (), notes: 'tuple[Mapping[str, str], ...]' = (), known_alerts: 'Mapping[str, KnownAlert]' = <factory>, cause_categories: 'tuple[str, ...]' = (), actions: 'Mapping[str, Action]' = <factory>, playbooks: 'Mapping[tuple[str, str], Playbook]' = <factory>, follow_ups: 'tuple[FollowUp, ...]' = (), health_services: 'tuple[str, ...]' = (), environment: 'Optional[Any]' = None, scripted_model: 'str' = '', offline_records: 'str' = '', connections: 'Mapping[str, Any]' = <factory>, playbook_namespace: 'str' = '') -> None"
+   },
+   "UNKNOWN_CAUSE": "str",
+   "action_target": "(system: 'System', action: 'str', service: 'str') -> 'str'",
+   "expected_effect": "(system: 'System', action: 'str', service: 'str') -> 'str'",
+   "load_system": "(name: 'Optional[str]' = None) -> 'System'",
+   "playbook_for": "(system: 'System', investigation: 'Mapping[str, Any]') -> 'Optional[Playbook]'"
+  },
+  "tools": {
+   "TelemetryProfile": {
+    "call": "(base_url: 'str', lookups: 'Mapping[str, tuple[str, str]]', error: \"'re.Pattern[str]'\", log_line: \"Optional['re.Pattern[str]']\" = None, refused: 'str' = 'Query failed:', minutes_argument: 'str' = 'last_n_minutes', path: 'str' = '/{server}/sse', seconds: 'float' = 60.0, ask: 'Optional[Telemetry]' = None) -> None"
+   },
+   "Tool": {
+    "call": "(name: 'str', description: 'str', parameters: 'Union[Schema, Callable[[tuple[str, ...]], Schema]]', source: 'str', run: 'Callable[..., dict[str, Any]]', effect: 'str' = 'read') -> None",
+    "schema": "(self, services: 'tuple[str, ...]' = ()) -> 'Schema'"
+   },
+   "ToolContext": {
+    "call": "(store: 'Optional[Store]' = None, investigation_id: 'Optional[str]' = None, system: 'System' = <factory>, offline: 'bool' = False, fail_sources: 'frozenset[str]' = frozenset(), connection: 'Any' = None, settings: 'Mapping[str, str]' = <factory>, state: 'dict[str, Any]' = <factory>) -> None"
+   },
+   "ToolError": {
+    "call": "()"
+   },
+   "Toolset": {
+    "call": "(name: 'str', description: 'str', tools: 'tuple[Tool, ...]', check: 'Callable[[ToolContext], str]' = <function always_ready>, settings: 'tuple[str, ...]' = ()) -> None",
+    "check": "(_: 'ToolContext') -> 'str'"
+   },
+   "degraded": "(source: 'str', reason: 'str') -> 'dict[str, Any]'",
+   "load_toolsets": "(names: 'Iterable[str]') -> 'tuple[Toolset, ...]'",
+   "tool_schema": "(required: 'list[str]', **properties: 'dict[str, Any]') -> 'Schema'"
+  }
+ }
+}

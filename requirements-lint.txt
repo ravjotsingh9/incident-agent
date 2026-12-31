@@ -1,0 +1,4 @@
+# The checks of style and types. Exact versions, because a new one can find more.
+ruff==0.17.8
+mypy==2.5.0
+types-PyYAML==6.0.12.20261229

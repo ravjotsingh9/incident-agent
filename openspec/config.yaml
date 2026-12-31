@@ -1,0 +1,16 @@
+schema: spec-driven
+
+context: |
+  This repository is the incident investigation agent. It accepts alerts, investigates
+  them with a language model, verifies the diagnosis, and runs a repair only when a
+  policy allows it. A person approves each repair, unless the policy says auto-remediate.
+  It stores every step, sends notifications, and has a web console.
+
+  The agent names no system of its own. A configured System describes services, causes,
+  and repairs. Other packages import only incident_agent.api.
+
+  FreezeReplay is an optional package that records and replays runs. Capture helpers come
+  from freezereplay.record.
+  Tests do not require a live model API key.
+
+  Keep specs as observable behavior. Put implementation detail in a change design.md.

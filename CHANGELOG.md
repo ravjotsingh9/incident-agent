@@ -1,0 +1,18 @@
+# Changelog
+
+Changes that a user notices, newest first. Versions before 1.0 can change behavior and settings, also in a minor version.
+
+## 0.4.0
+
+The first public release.
+
+- **Alerts:** an intake for Alertmanager webhooks, which joins related alerts into one investigation.
+- **Investigation:** a worker that collects evidence with read-only tools and writes a diagnosis that cites it. A verifier then reads the cited evidence.
+- **Tools:** named services over HTTP, Kubernetes, and Prometheus, Loki, and traces through MCP servers. A package can add its own.
+- **Models:** OpenAI, Anthropic, xAI, and Gemini, with limits for requests, tokens, cost, and time.
+- **Repair:** a separate remediator with a policy, approval by a person, a health check, and rollback. The default policy mode is `dry-run`.
+- **Console:** investigations, evidence, policy checks, and approvals on a local web page.
+- **Notifications:** updates to a file and to Slack.
+- **Storage:** Postgres, with separate database roles for investigation and repair.
+- **Recording:** live runs can be recorded and replayed with FreezeReplay, which is optional.
+- **Quickstart:** `python -m examples.quickstart` runs one sample incident without a model key, a database, or a cluster.

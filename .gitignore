@@ -1,0 +1,53 @@
+# Virtualenvs
+venv/
+venv
+.venv/
+.venv
+env/
+ENV/
+
+# Bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.cache/
+
+# Packaging
+build/
+build
+dist/
+dist
+*.egg-info/
+.eggs/
+
+# Local env and secrets
+.env
+.env.*
+!.env.example
+
+# IDE
+.vscode/
+.vscode
+.idea/
+.idea
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Generated capture output
+capture/
+notifications.jsonl
+
+# Node tooling for OpenSpec
+node_modules/
+

@@ -1,0 +1,64 @@
+name: Semgrep SAST
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  semgrep:
+    name: Semgrep OSS
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      # Official Semgrep CE image, pinned to 1.190.0.
+      image: semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Fail the job on findings. The next step annotates them. Nothing is uploaded
+      # to GitHub code scanning.
+      - name: Scan Python, JavaScript, Docker, Actions, and secrets
+        run: |
+          semgrep scan \
+            --metrics=off \
+            --error \
+            --config p/python \
+            --config p/javascript \
+            --config p/dockerfile \
+            --config p/github-actions \
+            --config p/secrets \
+            --sarif-output=semgrep.sarif \
+            --json-output=semgrep.json \
+            .
+
+      - name: Annotate findings
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          path = "semgrep.json"
+          if not os.path.exists(path):
+              sys.exit(0)
+          with open(path, encoding="utf-8") as handle:
+              data = json.load(handle)
+          results = data.get("results") or []
+          print(f"Semgrep findings: {len(results)}")
+          for finding in results:
+              extra = finding.get("extra") or {}
+              start = finding.get("start") or {}
+              path = finding.get("path") or ""
+              line = start.get("line") or 1
+              rule = finding.get("check_id") or "semgrep"
+              message = (extra.get("message") or rule).replace("\n", " ")
+              severity = (extra.get("severity") or "WARNING").upper()
+              level = "error" if severity in {"ERROR", "CRITICAL"} else "warning"
+              print(f"::{level} file={path},line={line},title={rule}::{message}")
+          PY

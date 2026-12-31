@@ -1,0 +1,4 @@
+# A repair waits until you approve it in the console.
+mode: human-approval
+# A repair of orders also affects web, which depends on it.
+blast_radius: 2

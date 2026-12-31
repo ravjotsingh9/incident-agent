@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Local incident console</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Local incident console</h1>
+    <p id="updated" class="muted">Loading…</p>
+  </header>
+  <div id="notices">
+    <p id="stale" class="notice bad" hidden></p>
+    <p id="outcome" class="notice" role="status" hidden></p>
+    <p id="failure" class="notice bad" role="alert" hidden></p>
+  </div>
+  <div id="announcer" class="visually-hidden" aria-live="polite"></div>
+
+  <main>
+    <div id="extensions"></div>
+    <section aria-labelledby="incident-title">
+      <h2 id="incident-title">Incident</h2>
+      <div id="open-list" class="choices"></div>
+      <div id="incident"></div>
+    </section>
+    <section aria-labelledby="approvals-title">
+      <h2 id="approvals-title">Pending approvals</h2>
+      <div id="approvals"></div>
+    </section>
+    <section aria-labelledby="actions-title">
+      <h2 id="actions-title">Remediation and policy checks</h2>
+      <div id="actions"></div>
+    </section>
+    <section aria-labelledby="evidence-title">
+      <h2 id="evidence-title">Evidence</h2>
+      <div id="evidence"></div>
+    </section>
+    <section aria-labelledby="feed-title">
+      <h2 id="feed-title">Notifications</h2>
+      <div id="feed"></div>
+      <button type="button" id="feed-older" data-focus="feed-older" hidden>Load older notifications</button>
+    </section>
+    <section aria-labelledby="archive-title">
+      <h2 id="archive-title">Archive</h2>
+      <details id="archive-details">
+        <summary>All investigations</summary>
+        <div id="archive"></div>
+        <button type="button" id="archive-older" hidden>Load older investigations</button>
+      </details>
+    </section>
+    <section aria-labelledby="raw-title">
+      <h2 id="raw-title">Raw data</h2>
+      <details id="raw-details">
+        <summary>Investigation JSON</summary>
+        <pre id="raw" tabindex="0"></pre>
+      </details>
+    </section>
+  </main>
+
+  <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <div class="choices">
+      <button type="button" id="confirm-yes" class="primary"></button>
+      <button type="button" id="confirm-no">Cancel</button>
+    </div>
+  </dialog>
+</body>
+</html>

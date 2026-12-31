@@ -1,0 +1,62 @@
+[project]
+name = "incident-investigation-agent"
+version = "0.4.0"
+description = "Investigates alerts with a language model, verifies the diagnosis, and runs repairs that a policy allows."
+readme = "README.md"
+license = "Apache-2.0"
+authors = [{ name = "Ravjot Singh" }]
+requires-python = ">=3.12"
+keywords = ["incident response", "alerts", "observability", "kubernetes", "language model"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Web Environment",
+  "Intended Audience :: Developers",
+  "Intended Audience :: System Administrators",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.15",
+  "Topic :: System :: Monitoring",
+]
+dependencies = [
+  "pyyaml>=6.0.2",
+  "opentelemetry-api>=1.37,<2",
+  "opentelemetry-sdk>=1.37,<2",
+  "opentelemetry-exporter-otlp-proto-http>=1.37,<2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.4.2"]
+postgres = ["psycopg[binary]>=3.2", "psycopg-pool>=3.3.4,<4"]
+telemetry-mcp = ["fastmcp>=4.2.11"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff.lint]
+select = ["F", "B", "E9"]
+ignore = ["E501"]
+
+[tool.mypy]
+files = ["incident_agent"]
+python_version = "3.12"
+warn_unused_ignores = true
+warn_redundant_casts = true
+# Left out: the tests, strict mode, and the rows of the store, which are `dict[str, Any]`.
+
+[[tool.mypy.overrides]]
+# Optional packages. FreezeReplay does not publish its types.
+module = ["fastmcp.*", "freezereplay.*"]
+ignore_missing_imports = true
+
+[tool.setuptools.packages.find]
+include = ["incident_agent*"]
+
+[tool.setuptools.package-data]
+incident_agent = ["py.typed"]
+"incident_agent.console" = ["static/*"]
+"incident_agent.storage" = ["migrations/*.sql"]
+
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"

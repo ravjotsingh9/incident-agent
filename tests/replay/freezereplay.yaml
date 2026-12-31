@@ -1,0 +1,12 @@
+schema_version: freezereplay.policy.v1
+
+# Every difference from the recording fails the check.
+allowed_changed_fields: []
+
+# Replay reports the recorded usage, so a matching run has a delta of 0. Any increase
+# means the replay made calls that the frozen run does not hold.
+max_token_increase: 0
+# No token rates are configured, so cost is always 0. Set max_cost_increase together with
+# the two rates below.
+cost_per_1k_input_tokens: 0.0
+cost_per_1k_output_tokens: 0.0

@@ -1,0 +1,7 @@
+schema_version: freezereplay.agent.v1
+task_id: sample-stale-index-after-release
+entry_point: agent.py
+callable: investigate
+frozen: sample-stale-index-after-release.json
+replay: replay.json
+policy: freezereplay.yaml

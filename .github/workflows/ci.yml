@@ -1,0 +1,139 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # A skipped test of recording or replay fails the build.
+      REQUIRE_FREEZEREPLAY: "1"
+    # The oldest and the newest supported Python. A failure on one does not stop the other.
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.15"]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["127.0.0.1:5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt "pytest>=8.4.2"
+
+      - name: Install FreezeReplay
+        run: python -m pip install -r requirements-recording.txt
+
+      - name: Run tests
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:test@127.0.0.1:5432/postgres
+          # A skipped Postgres test fails the build.
+          REQUIRE_POSTGRES: "1"
+        run: python -m pytest -q
+
+      - name: Check that a removed safety control fails a test
+        if: matrix.python-version == '3.12'
+        run: python -m tests.mutation
+
+      - name: Confirm the checks changed no committed file
+        run: git diff --exit-code
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # mypy reads the types of the dependencies.
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt -r requirements-lint.txt
+
+      - name: Check the style
+        run: ruff check .
+
+      - name: Check the types
+        run: mypy
+
+  # What a user who installs only the package gets, without FreezeReplay.
+  outside-install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the wheel while git cannot reach GitHub
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: url.https://blocked.invalid/.insteadOf
+          GIT_CONFIG_VALUE_0: https://github.com/
+        run: |
+          python -m pip wheel --no-deps --wheel-dir dist .
+          if unzip -p dist/*.whl '*.dist-info/METADATA' | grep -E '^Requires-Dist:.*@'; then
+            echo "PyPI refuses a package with a direct URL."
+            exit 1
+          fi
+          python -m pip install dist/*.whl
+          python -m pip check
+
+      - name: Run the tests without FreezeReplay and Postgres
+        run: python -m pip install "pytest>=8.4.2" && python -m pytest -q -rs
+
+  openspec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Validate OpenSpec
+        env:
+          OPENSPEC_TELEMETRY: "0"
+        run: npm run openspec:validate

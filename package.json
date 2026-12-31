@@ -1,0 +1,17 @@
+{
+  "name": "incident-investigation-agent",
+  "private": true,
+  "description": "Node tooling for OpenSpec validation. The agent itself is a Python project.",
+  "engines": {
+    "node": ">=22.20.0"
+  },
+  "scripts": {
+    "openspec:validate": "openspec validate --specs --strict --no-interactive && openspec validate --changes --strict --no-interactive && openspec validate --archived --strict --no-interactive"
+  },
+  "devDependencies": {
+    "@fission-ai/openspec": "2.4.2"
+  },
+  "overrides": {
+    "tar": "8.0.2"
+  }
+}
