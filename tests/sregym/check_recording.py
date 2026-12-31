@@ -19,7 +19,7 @@ from typing import Any, Iterator, Optional
 
 import yaml
 
-from tests.publishing import problems as private_problems
+from tests.publishing import problems as unpublishable
 from tests.sregym.cases import CASES
 
 CREDENTIAL_FIELDS = ("client-certificate-data", "client-key-data", "token", "password")
@@ -70,7 +70,7 @@ def _credentials(kubeconfig: Path) -> Iterator[tuple[str, str]]:
                 yield from ((field, line) for line in decoded.splitlines() if line and not line.startswith("-----"))
 
 
-def _private_problems(texts: dict[str, str], kubeconfig: Optional[Path]) -> Iterator[str]:
+def private_problems(texts: dict[str, str], kubeconfig: Optional[Path]) -> Iterator[str]:
     """Names what was found and where, but never the value."""
     credentials = list(_credentials(kubeconfig)) if kubeconfig else []
     if kubeconfig and not credentials:
@@ -81,19 +81,36 @@ def _private_problems(texts: dict[str, str], kubeconfig: Optional[Path]) -> Iter
         if TOKEN.search(text):
             yield f"{name} holds a token or a private key"
     # The test of the whole folder would refuse these after the recording is committed.
-    yield from private_problems(texts.items())
+    yield from unpublishable(texts.items())
 
 
 def check(run: Path, others: list[Path], kubeconfig: Optional[Path] = None) -> list[str]:
     """Why the recording is not fit to publish. Empty when it is."""
     try:
         texts = {str(path): path.read_text(encoding="utf-8") for path in (run, *others)}
-        return [*_run_problems(json.loads(texts[str(run)])), *_private_problems(texts, kubeconfig)]
+        return [*_run_problems(json.loads(texts[str(run)])), *private_problems(texts, kubeconfig)]
     except OSError as error:
         return [f"cannot read {error.filename}: {error.strerror}"]
     except (ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as error:
         # Not the text of the error, which can hold a part of the file.
         return [f"a file does not have the expected form ({type(error).__name__})"]
+
+
+def last_replies(path: Path, kubeconfig: Optional[Path], count: int = 2) -> Iterator[str]:
+    """What the model said at the end of a refused run, one line for each reply. They show why it has no diagnosis.
+
+    The log of a workflow is public, so nothing is shown when the run holds something private, or was not searched for it.
+    """
+    text = path.read_text(encoding="utf-8")
+    if kubeconfig is None or any(private_problems({str(path): text}, kubeconfig)):
+        return
+    for call in list(_spans(json.loads(text)["trace"]["roots"], "chat"))[-count:]:
+        for reply in json.loads(call["attributes"].get("gen_ai.output.messages") or "[]"):
+            shown = {"content": reply.get("content"), "tools": [each.get("name") for each in reply.get("tool_calls") or []]}
+            if reply.get("incomplete"):
+                shown["incomplete"] = reply["incomplete"]
+            # JSON keeps it on one line, so GitHub takes no line of it for a command.
+            yield json.dumps(shown, ensure_ascii=False)
 
 
 def main() -> int:
@@ -105,6 +122,12 @@ def main() -> int:
     found = check(arguments.run, arguments.others, arguments.kubeconfig)
     for problem in found:
         print(f"refused: {problem}", file=sys.stderr)
+    if found:
+        try:
+            for reply in last_replies(arguments.run, arguments.kubeconfig):
+                print(f"last reply of the model: {reply}")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError):
+            print("The last replies of the model cannot be shown.")
     if not found:
         print("The recording is fit to publish. Read it before you merge it.")
     return 1 if found else 0
