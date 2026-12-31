@@ -28,8 +28,10 @@ Do this before the first run. GitHub creates a missing environment by itself, wi
 To record:
 
 1. Under **Actions**, open **Record the agent on SREGym**, choose a case, run it on `main`, and approve the run.
-2. The job makes the incident, runs the agent, freezes and checks the run, deletes the cluster, and replays the recording without the key. It then pushes the recording to a new branch, and links to it in the summary.
-3. Read the recording, and open a pull request.
+2. The first job makes the incident, runs the agent, freezes and checks the run, deletes the cluster, and replays the recording without the key.
+3. The second job [grades](#grades) the diagnosis. It uses the key too, so it waits for a second approval. Give it within three days, because GitHub then deletes the recording that the jobs share. To go on without a grade, reject it.
+4. The last job pushes the recording and its grade to a new branch, and links to it in the summary. It does so without a grade when the second job fails.
+5. Read the recording, and open a pull request.
 
 In a public repository, the log, the stored artifact, and the branch are public before you review them. They hold names, addresses, and logs of the temporary cluster. `check_recording.py` stops the job when the recording holds a credential of the cluster or a private path, has no data from the cluster, ends with a failed model call, or has a diagnosis that does not name the cause. It finds the usual words and not their meaning, so read the diagnosis too.
 
@@ -47,13 +49,25 @@ This runs every step, deletes the cluster, and writes to `frozen/`. SREGym is do
 
 In a recording, FreezeReplay replaces values that look like credentials with placeholders. The agent reads the placeholders during the live run too, so that its replay sees the same text.
 
+## Grades
+
+SREGym has a judge: a second model that compares a diagnosis with the known cause, and answers nine questions about the place of the fault, its kind, and its scope. The score is about the share of questions with a yes, and 0.70 passes. The judge, its questions, and the known causes come from SREGym at the same fixed commit. The model is `gemini-3.8-flash`, which is stronger than the model that writes the diagnosis. The verifier of the agent uses it too, so the two can share a blind spot.
+
+A grade is saved in `grades/`, with the hash of the diagnosis that it belongs to. A low score stops nothing. Read it as a rough measure, because the judge can answer in another way the next time. When the judge fails, there is no grade, and not a score of 0. SREGym also grades repairs, which are not recorded here.
+
+To grade a recording in `frozen/` on your computer, you need Git, uv, and a key, but no cluster:
+
+```bash
+python -m tests.sregym.grade sregym-memory-quota
+```
+
 ## When a replay fails
 
-A changed prompt, tool, limit, or default model of the agent changes its requests, and then the recording no longer matches. If you did not mean to change that, undo it. Otherwise record the case again.
+A changed prompt, tool, limit, or default model of the agent changes its requests, and then the recording no longer matches. If you did not mean to change that, undo it. Otherwise record the case again. Its old grade then no longer belongs to it, so grade it again or delete the grade.
 
 ## Tests
 
-`python -m pytest -q tests/sregym` replays every recording, and runs the pipeline with stand-ins for the model and the cluster. `python -m pytest -q tests/sregym/on_cluster.py` uses a real cluster and a stand-in for the model. It needs no key, and CI runs it for pull requests that change the investigation, its tools, or this folder.
+`python -m pytest -q tests/sregym` replays every recording, and runs the pipeline with stand-ins for the model and the cluster. `python -m pytest -q tests/sregym/on_cluster.py` uses a real cluster and a stand-in for the model. `python -m pytest -q tests/sregym/with_judge.py` uses the judge of SREGym and a stand-in for its model. Neither needs a key, and CI runs both for pull requests that change the investigation, its tools, or this folder.
 
 ## Add a case
 

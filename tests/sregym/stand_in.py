@@ -51,9 +51,20 @@ def _calls(*calls: tuple[str, dict[str, Any]]) -> dict[str, Any]:
     return {"role": "assistant", "content": None, "tool_calls": listed}
 
 
+def _checklist(prompt: str) -> str:
+    """The judge's answers: yes to everything when the diagnosis names the part that SREGym broke, and else no."""
+    [component] = re.findall(r"^\[fault_spec\] component=[\w-]+/([\w-]+);", prompt, re.MULTILINE)
+    [diagnosis] = re.findall(r"^<agent_diagnosis-(\w+)>\n(.*)\n</agent_diagnosis-\1>$", prompt, re.MULTILINE)
+    said = "Yes" if component in diagnosis[1] else "No"
+    questions = dict.fromkeys(re.findall(r"^(D\d-Q\d): ", prompt, re.MULTILINE))
+    return json.dumps([{"id": each, "answer": said, "evidence": "Stand-in answer.", "confidence": "Low"} for each in questions])
+
+
 def answer(request: dict[str, Any]) -> dict[str, Any]:
     """The next message of the model."""
     messages = request["messages"]
+    if messages[0]["content"].startswith("You are an expert SRE evaluator"):
+        return {"role": "assistant", "content": _checklist(messages[1]["content"])}
     looked = any(message["role"] == "tool" for message in messages)
     if messages[0]["content"].startswith("You are the verifier."):
         if not looked:
