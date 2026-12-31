@@ -48,18 +48,32 @@ def test_it_runs_only_for_the_owner_on_main(workflow: dict[Any, Any], job: str) 
     ]
     # Only the owner can approve the use of this environment.
     environments = {name: job.get("environment") for name, job in workflow["jobs"].items()}
-    assert environments == {"record": "sregym-recording", "grade": "sregym-recording", "publish": None}
+    assert environments == {"record": "sregym-recording", "grade": "sregym-recording", "scores": None, "publish": None}
 
 
 def test_a_recording_is_published_with_or_without_a_grade(workflow: dict[Any, Any]) -> None:
     assert workflow["jobs"]["grade"]["needs"] == "record"
     publish = workflow["jobs"]["publish"]
-    assert publish["needs"] == ["record", "grade"]
+    assert publish["needs"] == ["record", "grade", "scores"]
     assert publish["if"] == "${{ !cancelled() && needs.record.result == 'success' }}"
     names = [step["name"] for step in publish["steps"]]
     # The old grade belongs to another diagnosis.
     assert names.index("Delete an older grade") < names.index("Get the grade") < names.index("Push the recording to a new branch")
     assert publish["steps"][names.index("Get the grade")]["if"] == "needs.grade.result == 'success'"
+
+
+def test_the_readme_of_a_new_recording_has_its_score(workflow: dict[Any, Any]) -> None:
+    job, publish = workflow["jobs"]["scores"], workflow["jobs"]["publish"]
+    assert job["needs"] == ["record", "grade"] and job["if"] == publish["if"] and "permissions" not in job
+    assert job["steps"][0]["with"]["persist-credentials"] == "false"
+    names = [step["name"] for step in job["steps"]]
+    order = ["Get the recording", "Delete an older grade", "Get the grade", "Write the scores into the README", "Pass the README to the next job"]
+    assert names[-len(order):] == order
+    # The scores have to be those of the files that are published.
+    assert all(step in publish["steps"] for step in job["steps"][-5:-2])
+    [readme] = [step for step in publish["steps"] if step["name"] == "Get the README with the scores"]
+    assert readme["if"] == "needs.scores.result == 'success'" and readme["with"] == {"name": "readme", "path": "."}
+    assert "git add --all tests/sregym README.md" in publish["steps"][-1]["run"]
 
 
 def test_only_one_step_of_a_job_can_read_the_key(workflow: dict[Any, Any]) -> None:
