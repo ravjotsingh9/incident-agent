@@ -162,7 +162,7 @@ def test_every_policy_example_loads(tmp_path: Path) -> None:
 
 def test_the_folder_holds_nothing_private(tmp_path: Path) -> None:
     assert problems(published(ROOT)) == []
-    for name, text in {"a.md": "see /home/someone/notes", "b.py": 'KEY = "ghp_' + "a1" * 18 + '"', "c.md": "http://wiki.corp/x"}.items():
+    for name, text in {"a.md": "see /home/someone/notes", "b.py": 'KEY = "ghp_' + "a1" * 18 + '"', "c.md": "http://wiki.corp/x", "d.md": "http://web.shop.svc.cluster.local:80"}.items():
         (tmp_path / name).write_text(text, encoding="utf-8")
     for cache in (".ruff_cache", ".mypy_cache"):  # The checks of CONTRIBUTING.md leave these, with local paths in them.
         (tmp_path / cache).mkdir()

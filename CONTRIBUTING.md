@@ -37,6 +37,8 @@ The tests of recording and replay are skipped without FreezeReplay. To run them,
 python -m pip install -r requirements-recording.txt
 ```
 
+To record the agent on a real incident in a temporary Kubernetes cluster, see [tests/sregym](tests/sregym/README.md).
+
 The requirements are in [`openspec/`](openspec/README.md). When you change them, check the files with Node.js:
 
 ```bash

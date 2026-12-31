@@ -340,6 +340,28 @@ FreezeReplay SHALL be optional. Without it, a live run SHALL give the same diagn
 - THEN each has its diagnosis and no capture is written
 - AND the log says once that live runs are not recorded
 
+### Requirement: Only the owner records with a live model on GitHub
+The GitHub workflow that records the agent with a live model SHALL start only by hand, only for the owner of the repository, and only on the main branch. Only the step that runs the agent SHALL get the API key. The job that has the key SHALL NOT be able to write to the repository.
+
+#### Scenario: Someone else starts the workflow
+- GIVEN a person with write access who is not the owner
+- WHEN they start the workflow
+- THEN the job that has the key does not run
+
+### Requirement: A recording on a real cluster is checked before it is saved
+The agent SHALL be recorded on a temporary cluster that is deleted afterwards. A recording SHALL be saved only when it read the cluster, names the cause of its case, holds no credential of the cluster, and replays without a model and without the cluster.
+
+#### Scenario: A recording that does not name the cause
+- GIVEN a live run whose diagnosis does not name the cause of its case
+- WHEN the recording is checked
+- THEN it is refused and not saved
+- AND the cluster is deleted
+
+#### Scenario: The agent changes after a recording
+- GIVEN a saved recording of a case
+- WHEN a prompt of the agent changes and the recording is replayed
+- THEN the replay fails and needs no API key
+
 ### Requirement: Console stays on a local origin
 The console SHALL listen on `127.0.0.1` by default. A console request that changes state SHALL require the console's own origin and a JSON content type. The console SHALL show investigations, evidence, policy checks, and the notification feed.
 

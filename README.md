@@ -75,6 +75,7 @@ flowchart LR
 - **Safety controls are removed, one at a time, and a test must fail.** `python -m tests.mutation` does this for a list of controls, such as the allowlist, the verifier, and the rollback.
 - **One contract runs against both stores.** The same tests cover the memory store and real Postgres.
 - **A recorded investigation is replayed** without a model, with [FreezeReplay](https://github.com/ravjotsingh9/FreezeReplay). The replay fails when its model calls, tool results, or diagnosis change.
+- **Runs on a real cluster can be recorded too.** A [pipeline](tests/sregym/README.md) lets [SREGym](https://github.com/SREGym/SREGym) break an application on Kubernetes, records the agent with a live model, and saves the frozen run for the tests.
 - **The documents are tested.** Settings, defaults, links, and code examples are checked against the code.
 
 ```bash

@@ -1,0 +1,125 @@
+name: Record the agent on SREGym
+
+# Records the agent with live Gemini on an incident of SREGym, and pushes the recording to a new branch.
+# Anyone with write access can start a manual workflow, or change this file on a branch. The key is therefore a secret
+# of the `sregym-recording` environment: it needs the owner's approval, and only `main` can use it.
+on:
+  workflow_dispatch:
+    inputs:
+      case:
+        description: The incident to record
+        type: choice
+        required: true
+        default: sregym-memory-quota
+        options:
+          - sregym-memory-quota
+          - sregym-wrong-pods
+          - sregym-stuck-jobs
+
+permissions:
+  contents: read
+
+concurrency: record-sregym
+
+jobs:
+  record:
+    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main'
+    environment: sregym-recording
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CASE: ${{ inputs.case }}
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the agent and FreezeReplay
+        # Takes no package version that is newer than this date, so a new release cannot reach the key unseen.
+        # pytest is for the helpers that the checks import.
+        run: python -m pip install --uploaded-prior-to 2026-12-30T00:00:00Z -r requirements.txt -r requirements-recording.txt pytest
+
+      - name: Prepare the machine for SREGym
+        run: bash .github/scripts/prepare-sregym.sh
+
+      - name: Create the cluster and the incident
+        run: python -m tests.sregym.cluster start "$CASE"
+
+      - name: Investigate with live Gemini
+        # The only step that gets the key. It shows its output only if the key is not in it.
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          GEMINI_API_KEY="${GEMINI_API_KEY//[[:space:]]/}"  # A saved secret can end with a line break.
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "The sregym-recording environment has no GEMINI_API_KEY secret." >&2
+            exit 1
+          fi
+          status=0
+          python -m tests.sregym.agent "$CASE" > "$RUNNER_TEMP/output.txt" 2>&1 || status=$?
+          if grep -rqF -e "$GEMINI_API_KEY" "$RUNNER_TEMP/output.txt" tests/sregym/capture; then
+            rm -rf "$RUNNER_TEMP/output.txt" tests/sregym/capture/*-live.json
+            echo "The API key is in the recording or in the output. Both were deleted." >&2
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/output.txt"
+          exit "$status"
+
+      - name: Freeze the run
+        run: python -m freezereplay freeze --run "tests/sregym/capture/$CASE-live.json" --out "tests/sregym/capture/frozen/$CASE.json" --policy tests/replay/freezereplay.yaml
+
+      - name: Check that the recording is fit to publish
+        run: python -m tests.sregym.check_recording "tests/sregym/capture/$CASE-live.json" "tests/sregym/capture/frozen/$CASE.json" --kubeconfig tests/sregym/capture/kubeconfig
+
+      - name: Delete the cluster
+        run: python -m tests.sregym.cluster delete
+
+      - name: Replay the recording without the key and the cluster
+        run: python -m freezereplay check --agent-config "tests/sregym/agents/$CASE.yaml" --frozen "tests/sregym/capture/frozen/$CASE.json"
+
+      - name: Pass the recording to the next job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recording
+          path: tests/sregym/capture/frozen
+          if-no-files-found: error
+          retention-days: 3
+
+  # Runs no code of the repository or of a package, and has no key.
+  publish:
+    needs: record
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Get the recording
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: recording
+          path: tests/sregym/frozen
+
+      - name: Push the recording to a new branch
+        env:
+          BRANCH: sregym-recording-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git add tests/sregym/frozen
+          git commit -m "Record the agent on an incident of SREGym"
+          git push origin "$BRANCH"
+          {
+            echo "The recording is on the branch \`$BRANCH\`."
+            echo
+            echo "[Review it and open a pull request]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$BRANCH?expand=1)"
+          } >> "$GITHUB_STEP_SUMMARY"
