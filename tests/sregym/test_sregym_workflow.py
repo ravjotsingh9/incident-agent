@@ -19,7 +19,7 @@ from tests.sregym.lite import BY_NAME
 WITH_KEY = {"record": "tests.sregym.agent", "grade": 'tests.sregym.grade "$CASE"'}
 WORKFLOW = ROOT / ".github" / "workflows" / "record-sregym.yml"
 BENCHMARK = WORKFLOW.with_name("benchmark-sregym.yml")
-KEY = {"GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}"}
+PROBLEM = ROOT / ".github" / "actions" / "sregym-problem" / "action.yml"
 
 
 def load(path: Path) -> dict[Any, Any]:
@@ -120,31 +120,46 @@ def test_the_benchmark_has_the_protection_of_a_recording(workflow: dict[Any, Any
     assert run["if"] == workflow["jobs"]["record"]["if"] and run["environment"] == "sregym-recording"
     assert benchmark["permissions"] == {"contents": "read"} and "permissions" not in run
     assert run["steps"][0]["with"]["persist-credentials"] == "false"
-    # The two steps that call a model get the key, and nothing else does.
-    with_key = [step for step in run["steps"] if "GEMINI_API_KEY" in yaml.dump(step)]
+    # The key goes only into the action, and there only into the two steps that call a model.
+    assert len(re.findall(r"\bsecrets\b", yaml.dump(benchmark))) == len(BY_NAME)
+    steps = load(PROBLEM)["runs"]["steps"]
+    with_key = [step for step in steps if "inputs.key" in yaml.dump(step)]
     assert [step["run"].split("benchmark ")[-1] for step in with_key] == ['diagnose "$PROBLEM"', 'grade "$PROBLEM"']
-    assert all(step["env"] == KEY and step["run"].startswith("bash .github/scripts/with-key.sh tests/sregym/capture/results ") for step in with_key)
-    assert len(re.findall(r"\bsecrets\b", yaml.dump(benchmark))) == 2
+    assert all(step["env"]["GEMINI_API_KEY"] == "${{ inputs.key }}" for step in with_key)
+    assert all(step["run"].startswith("bash .github/scripts/with-key.sh tests/sregym/capture/results ") for step in with_key)
+    # Only this job can write, and it has no key and no package.
     assert publish["permissions"] == {"contents": "write", "pull-requests": "write"} and "environment" not in publish
     assert not [step for step in publish["steps"] if "pip install" in step.get("run", "")]
-    steps = [step.get("run", "") for job in (run, publish) for step in job["steps"]]
-    assert not [text for text in steps if "${{" in text]
-    assert all("--uploaded-prior-to 20" in text for text in steps if "pip install" in text)
+    scripts = [step.get("run", "") for each in (run["steps"], publish["steps"], steps) for step in each]
+    assert not [text for text in scripts if "${{" in text]
+    assert all("--uploaded-prior-to 20" in text for text in scripts if "pip install" in text)
 
 
 def test_the_benchmark_runs_every_problem_after_one_approval(benchmark: dict[Any, Any]) -> None:
-    strategy = benchmark["jobs"]["benchmark"]["strategy"]
-    # With `max-parallel`, the later problems would each wait for an approval of their own.
-    assert strategy == {"fail-fast": "false", "matrix": {"problem": list(BY_NAME)}}
-    # A problem that fails does not hide the results of the others, and a run that was refused publishes nothing.
-    assert benchmark["jobs"]["publish"]["if"] == "${{ !cancelled() && needs.benchmark.result != 'skipped' }}"
+    run = benchmark["jobs"]["benchmark"]
+    # One job, so one approval, and one problem at a time.
+    assert "strategy" not in run
+    problems = [step for step in run["steps"] if step.get("uses") == "./.github/actions/sregym-problem"]
+    assert [step["with"] for step in problems] == [{"problem": name, "key": "${{ secrets.GEMINI_API_KEY }}"} for name in BY_NAME]
+    # A problem that fails does not stop the next one, and leaves no cluster behind.
+    assert all(step["continue-on-error"] == "true" for step in problems)
+    [delete] = [step for step in load(PROBLEM)["runs"]["steps"] if "cluster delete" in step["run"]]
+    assert delete["if"] == "always()"
+    assert benchmark["jobs"]["publish"]["if"] == "needs.benchmark.result == 'success'"
+
+
+def test_the_benchmark_keeps_the_limit_of_the_key(workflow: dict[Any, Any], benchmark: dict[Any, Any]) -> None:
+    steps = load(PROBLEM)["runs"]["steps"]
+    assert steps[index(steps, "benchmark diagnose")]["env"]["LLM_REQUESTS_PER_MINUTE"] == "9"
+    assert steps[index(steps, "benchmark grade") - 1]["run"] == "sleep 60"
+    # A recording and a benchmark at the same time would send twice as many requests.
+    assert workflow["concurrency"] == benchmark["concurrency"]
 
 
 def test_the_two_flows_are_separate(workflow: dict[Any, Any], benchmark: dict[Any, Any]) -> None:
-    recording, measuring = yaml.dump(workflow), yaml.dump(benchmark)
+    recording, measuring = yaml.dump(workflow), yaml.dump(benchmark) + PROBLEM.read_text(encoding="utf-8")
     assert "tests.sregym.benchmark" not in recording and "tests.sregym.report" not in recording
     assert "freezereplay" not in measuring and "tests.sregym.agent" not in measuring and "frozen" not in measuring
-    assert workflow["concurrency"] != benchmark["concurrency"]
 
 
 @pytest.mark.parametrize(

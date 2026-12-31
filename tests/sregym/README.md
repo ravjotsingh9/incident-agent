@@ -76,10 +76,12 @@ python -m tests.sregym.grade sregym-memory-quota
 SREGym Lite is a set of 17 problems in three applications, and SREGym has a public leaderboard for it. The workflow [`benchmark-sregym.yml`](../../.github/workflows/benchmark-sregym.yml) shows where this agent stands. It uses the environment `sregym-recording`, so it has the same setup and the same protection.
 
 1. Under **Actions**, open **Benchmark the agent on SREGym Lite**, run it on `main`, and approve the run once for all problems.
-2. Each problem gets a machine and a cluster of its own. The agent diagnoses the fault, and the judge of SREGym grades the diagnosis.
+2. The problems run one after another, each in a new cluster. The agent diagnoses the fault, and the judge of SREGym grades the diagnosis. All 17 take about three to four hours, because they share a key that may send [10 requests in a minute](#record-on-github).
 3. The last job writes [the page](../../benchmarks/sregym-lite/README.md), and opens a pull request with it.
 
-A problem without a result, for example because Gemini did not answer, is shown as that and does not count as a miss. **Re-run failed jobs** runs only those problems again, and opens a new pull request with all results. Close the older one.
+A problem without a result, for example because Gemini did not answer, is shown as that and does not count as a miss. After five hours, no new problem starts, because GitHub ends a job after six.
+
+A recording and a benchmark never run at the same time. The later one waits until the other is done, also while that one waits for an approval.
 
 The agent gets what SREGym tells every agent, and never the name of the problem. `leaderboard.json` holds the scores of the other agents and the day they were read. To run one problem on your computer, you need what a recording needs, and a machine with 8 processors and 16 GB of memory for the larger applications, as SREGym advises:
 

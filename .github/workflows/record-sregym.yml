@@ -19,7 +19,8 @@ on:
 permissions:
   contents: read
 
-concurrency: record-sregym
+# The same name as in benchmark-sregym.yml, because the two share the limit of the key. The later one waits.
+concurrency: sregym-gemini-key
 
 jobs:
   record:

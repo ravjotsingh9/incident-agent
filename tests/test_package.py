@@ -185,5 +185,8 @@ def test_ci_runs_every_check_with_pinned_actions() -> None:
     assert {"ci.yml", "semgrep.yml"} <= set(texts)
     for name, text in texts.items():
         assert "\npermissions:\n  contents: read\n" in text, name
+    # An action of this repository comes with the commit, but what it uses itself needs a pin too.
+    own = {f"./{path.parent.relative_to(ROOT).as_posix()}": path.read_text(encoding="utf-8") for path in (ROOT / ".github" / "actions").rglob("action.yml")}
+    for name, text in (texts | own).items():
         for used in re.findall(r"uses: (\S+)", text):
-            assert re.search(r"@[0-9a-f]{40}$", used), f"{name}: {used}"
+            assert used in own or re.search(r"@[0-9a-f]{40}$", used), f"{name}: {used}"
