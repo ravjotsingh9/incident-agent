@@ -19,7 +19,7 @@ from tests.conftest import ROOT
 from tests.helpers import freezereplay_or_skip
 from tests.sregym import cluster
 from tests.sregym.cases import CASES, SREGYM_COMMIT
-from tests.sregym.check_recording import check
+from tests.sregym.check_recording import check, last_replies
 
 FOLDER = Path(cluster.__file__).resolve().parent
 QUOTA_ERROR = 'pods "search-1-a" is forbidden: failed quota: memory-limit-quota: must specify memory'
@@ -270,6 +270,27 @@ def test_a_recording_is_checked(tmp_path: Path, run: dict[str, Any], problem: An
     found = check(path, [], tmp_path / "kubeconfig")
     assert (found == []) if problem is None else any(problem in each for each in found), found
     assert not any("the-secret-line" in each or SECRET in each for each in found)
+
+
+def test_a_refused_recording_shows_why_it_has_no_diagnosis(tmp_path: Path) -> None:
+    (tmp_path / "kubeconfig").write_text(KUBECONFIG, encoding="utf-8")
+    replies = [{"content": "early"}, {"content": '{"service": "a\n::error::b', "incomplete": "length"}, {"content": None, "tool_calls": [{"name": "get_events"}]}]
+    calls = [_span("chat") for _ in replies]
+    for call, reply in zip(calls, replies, strict=True):
+        call["attributes"]["gen_ai.output.messages"] = json.dumps([reply])
+    path = tmp_path / "live.json"
+    path.write_text(json.dumps(_changed(trace=_trace(*calls))), encoding="utf-8")
+    shown = list(last_replies(path, tmp_path / "kubeconfig"))
+    assert [json.loads(each) for each in shown] == [
+        {"content": '{"service": "a\n::error::b', "tools": [], "incomplete": "length"},
+        {"content": None, "tools": ["get_events"]},
+    ]
+    # GitHub reads a line that starts with `::` as a command.
+    assert not any("\n" in each for each in shown)
+    # The log is public.
+    assert not list(last_replies(path, None))
+    path.write_text(json.dumps(_changed(trace=_trace(*calls), extra="the-secret-line-of-the-key")), encoding="utf-8")
+    assert not list(last_replies(path, tmp_path / "kubeconfig"))
 
 
 # The recordings ----------------------------------------------------------------------------------
