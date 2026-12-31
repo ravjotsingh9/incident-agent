@@ -28,103 +28,103 @@ jobs:
       run: "cat > \"$RUNNER_TEMP/server.py\" <<'PY'\nimport os, sys, time\nsys.path.insert(0, os.getcwd())\nfrom tests.sregym.stand_in import model_stand_in\nwith model_stand_in() as settings:\n    with open(os.environ[\"GITHUB_ENV\"], \"a\") as f:\n        f.write(f\"GEMINI_BASE_URL={settings['GEMINI_BASE_URL']}\\n\")\n    while True:\n        time.sleep(60)\nPY\nnohup python \"$RUNNER_TEMP/server.py\" > \"$RUNNER_TEMP/server.log\" 2>&1 &\nsleep 5\n"
     - name: 1. A sidecar never exits, so scheduled jobs pile up
       uses: ./.github/actions/sregym-problem
-      continue-on-error: 'true'
+      continue-on-error: true
       with:
         problem: cronjob_sidecar_blocks_completion_hotel_reservation
         key: key-for-the-stand-in
     - name: 2. A slow pattern in a request filter uses all the CPU of the edge proxy
       uses: ./.github/actions/sregym-problem
-      continue-on-error: 'true'
+      continue-on-error: true
       with:
         problem: edge_request_filter_cpu_saturation
         key: key-for-the-stand-in
     - name: 3. A network policy cuts one service off
       uses: ./.github/actions/sregym-problem
-      continue-on-error: 'true'
+      continue-on-error: true
       with:
         problem: network_policy_block
         key: key-for-the-stand-in
     - name: 4. A variable is set twice, and the wrong value wins
       uses: ./.github/actions/sregym-problem
-      continue-on-error: 'true'
+      continue-on-error: true
       with:
         problem: env_variable_shadowing_astronomy_shop
         key: key-for-the-stand-in
     - name: 5. An admission webhook rewrites the memory limits of new pods
       uses: ./.github/actions/sregym-problem
-      continue-on-error: 'true'
+      continue-on-error: true
       with:
         problem: mutating_webhook_resource_limits_social_network
         key: key-for-the-stand-in
     - name: 6. A controller lost the permission to finish a deletion
       uses: ./.github/actions/sregym-problem
-      continue-on-error: 'true'
+      continue-on-error: true
       with:
         problem: finalizer_deadlock_controller_hotel_reservation
         key: key-for-the-stand-in
     - name: 7. One unreadable message blocks a queue
       uses: ./.github/actions/sregym-problem
-      continue-on-error: 'true'
+      continue-on-error: true
       with:
         problem: kafka_poison_pill_hol_block
         key: key-for-the-stand-in
     - name: 8. A service answers only callers on its own node
       uses: ./.github/actions/sregym-problem
-      continue-on-error: 'true'
+      continue-on-error: true
       with:
         problem: internal_traffic_policy_local_astronomy_shop
         key: key-for-the-stand-in
     - name: 9. The cluster's DNS denies that one service exists
       uses: ./.github/actions/sregym-problem
-      continue-on-error: 'true'
+      continue-on-error: true
       with:
         problem: service_dns_resolution_failure_social_network
         key: key-for-the-stand-in
     - name: 10. A service also sends requests to the pods of another one
       uses: ./.github/actions/sregym-problem
-      continue-on-error: 'true'
+      continue-on-error: true
       with:
         problem: service_wrong_pod_selection_hotel_reservation
         key: key-for-the-stand-in
     - name: 11. A quota rejects pods that do not declare their memory
       uses: ./.github/actions/sregym-problem
-      continue-on-error: 'true'
+      continue-on-error: true
       with:
         problem: namespace_memory_limit
         key: key-for-the-stand-in
     - name: 12. The cache asks for a password that its clients do not have
       uses: ./.github/actions/sregym-problem
-      continue-on-error: 'true'
+      continue-on-error: true
       with:
         problem: valkey_auth_disruption
         key: key-for-the-stand-in
     - name: 13. A password was changed, and a running service still uses the old one
       uses: ./.github/actions/sregym-problem
-      continue-on-error: 'true'
+      continue-on-error: true
       with:
         problem: secret_rotation_stale_env_credentials_astronomy_shop
         key: key-for-the-stand-in
     - name: '14. Two faults at once: a wrong port, and a node that does not exist'
       uses: ./.github/actions/sregym-problem
-      continue-on-error: 'true'
+      continue-on-error: true
       with:
         problem: unschedulable_incorrect_port_assignment
         key: key-for-the-stand-in
     - name: 15. Replicas on different nodes need the same disk
       uses: ./.github/actions/sregym-problem
-      continue-on-error: 'true'
+      continue-on-error: true
       with:
         problem: duplicate_pvc_mounts_social_network
         key: key-for-the-stand-in
     - name: 16. An update stops every old pod before a new one is ready
       uses: ./.github/actions/sregym-problem
-      continue-on-error: 'true'
+      continue-on-error: true
       with:
         problem: rolling_update_misconfigured_social_network
         key: key-for-the-stand-in
     - name: 17. Retries keep a service overloaded after a short burst
       uses: ./.github/actions/sregym-problem
-      continue-on-error: 'true'
+      continue-on-error: true
       with:
         problem: search_rate_retry_collapse_hotel_reservation
         key: key-for-the-stand-in
