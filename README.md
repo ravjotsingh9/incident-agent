@@ -16,11 +16,12 @@ The agent investigates faults that [SREGym](https://github.com/SREGym/SREGym) pu
 
 <!-- scores: written by python -m tests.sregym.scores -->
 
-**2 of 3 graded diagnoses passed.** 3 of 17 problems are recorded so far.
+**3 of 4 graded diagnoses passed.** 4 of 17 problems are recorded so far.
 
 | Fault to find | Application | Score (0 to 1) | Result |
 | --- | --- | --- | --- |
 | [The quota that rejects search pods without a memory setting](tests/sregym/frozen/sregym-memory-quota.json) | Hotel reservation | [1.00](tests/sregym/grades/sregym-memory-quota.json) | Passed |
+| [The sidecar that keeps the jobs from completing](tests/sregym/frozen/sregym-stuck-jobs.json) | Hotel reservation | [1.00](tests/sregym/grades/sregym-stuck-jobs.json) | Passed |
 | [The network policy that cuts one service off](tests/sregym/frozen/sregym-blocked-network.json) | Hotel reservation | [1.00](tests/sregym/grades/sregym-blocked-network.json) | Passed |
 | [The update that stops every old pod before a new one is ready](tests/sregym/frozen/sregym-update-stops-all-pods.json) | Social network | [0.56](tests/sregym/grades/sregym-update-stops-all-pods.json) | Did not pass |
 
