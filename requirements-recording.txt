@@ -1,2 +1,2 @@
 # Records and replays live runs. Optional.
-freezereplay @ git+https://github.com/ravjotsingh9/FreezeReplay.git@901db78b2823727491b7dab70e1c1f8563224397
+freezereplay @ git+https://github.com/ravjotsingh9/FreezeReplay.git@3d82c844159d9e509e19ea62ffeffc77fe6f7814

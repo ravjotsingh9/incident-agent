@@ -1,0 +1,6 @@
+schema_version: freezereplay.agent.v1
+task_id: sregym-wrong-pods
+entry_point: ../agent.py
+callable: investigate
+frozen: ../frozen/sregym-wrong-pods.json
+policy: ../../replay/freezereplay.yaml

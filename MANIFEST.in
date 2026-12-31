@@ -1,5 +1,6 @@
 # The source archive holds what the tests need. The wheel holds the package alone.
 include CHANGELOG.md CONTRIBUTING.md SECURITY.md requirements*.txt package.json package-lock.json
+graft .github/scripts
 graft .github/workflows
 graft docs
 graft examples

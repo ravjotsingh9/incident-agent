@@ -1,0 +1,63 @@
+# Recordings on SREGym
+
+This pipeline records the agent on a real incident. [SREGym](https://github.com/SREGym/SREGym) (MIT license) creates a temporary Kubernetes cluster and puts a fault into its hotel reservation application. The agent investigates it with a live model, [FreezeReplay](https://github.com/ravjotsingh9/FreezeReplay) freezes the run, and the frozen run is saved in `frozen/`. From then on, the tests replay it without a model, a key, or a cluster, and fail when the agent does something else.
+
+It follows the HolmesGPT example of FreezeReplay, with this agent in place of HolmesGPT.
+
+| Case | Alert | Cause | SREGym problem |
+| --- | --- | --- | --- |
+| `sregym-memory-quota` | A deployment has no available pods | A quota rejects pods that do not declare their memory | `namespace_memory_limit` |
+| `sregym-wrong-pods` | Requests to a service fail | The service also selects the pods of another deployment | `service_wrong_pod_selection_hotel_reservation` |
+| `sregym-stuck-jobs` | Jobs do not complete | A sidecar in each job never exits | `cronjob_sidecar_blocks_completion_hotel_reservation` |
+
+A case has a recording when `frozen/` has a file for it. Only the investigation is recorded, not a repair. The agent uses its `kubernetes` tools. The telemetry servers of SREGym are not connected, so its metrics and logs tools answer as sources that are down.
+
+## Record on GitHub
+
+The workflow [`record-sregym.yml`](../../.github/workflows/record-sregym.yml) uses live Gemini. It starts only by hand, only for the owner of the repository, and only on `main`. The key is a secret of an environment, so each run also waits for the approval of the owner.
+
+One-time setup, in the settings of the repository:
+
+1. Under **Environments**, create `sregym-recording`.
+2. Turn on **Required reviewers**, and add only the owner. Leave **Prevent self-review** off.
+3. Under **Deployment branches and tags**, choose **Selected branches and tags**, and add `main`.
+4. Add the environment secret `GEMINI_API_KEY`. Do not add it as a repository secret, which any workflow could read.
+
+Do this before the first run. GitHub creates a missing environment by itself, without any protection.
+
+To record:
+
+1. Under **Actions**, open **Record the agent on SREGym**, choose a case, run it on `main`, and approve the run.
+2. The job makes the incident, runs the agent, freezes and checks the run, deletes the cluster, and replays the recording without the key. It then pushes the recording to a new branch, and links to it in the summary.
+3. Read the recording, and open a pull request.
+
+In a public repository, the log, the stored artifact, and the branch are public before you review them. They hold names, addresses, and logs of the temporary cluster. `check_recording.py` stops the job when the recording holds a credential of the cluster or a private path, has no data from the cluster, ends with a failed model call, or has a diagnosis that does not name the cause. It finds the usual words and not their meaning, so read the diagnosis too.
+
+## Record on your computer
+
+You need Docker, [kind](https://kind.sigs.k8s.io/), `kubectl`, Git, [uv](https://docs.astral.sh/uv/), and Helm 4. On Linux, SREGym also needs [more inotify limits](https://github.com/SREGym/SREGym/blob/main/kind/README.md#linux-and-wsl2-host-settings). From the root of the repository:
+
+```bash
+python -m pip install -r requirements.txt -r requirements-recording.txt "pytest>=8.4.2"
+export GEMINI_API_KEY=your-key
+python -m tests.sregym.record sregym-memory-quota
+```
+
+This runs every step, deletes the cluster, and writes to `frozen/`. SREGym is downloaded at a fixed commit and never gets the key. The agent uses only the credentials of the temporary cluster, so it cannot read another cluster of yours.
+
+In a recording, FreezeReplay replaces values that look like credentials with placeholders. The agent reads the placeholders during the live run too, so that its replay sees the same text.
+
+## When a replay fails
+
+A changed prompt, tool, limit, or default model of the agent changes its requests, and then the recording no longer matches. If you did not mean to change that, undo it. Otherwise record the case again.
+
+## Tests
+
+`python -m pytest -q tests/sregym` replays every recording, and runs the pipeline with stand-ins for the model and the cluster. `python -m pytest -q tests/sregym/on_cluster.py` uses a real cluster and a stand-in for the model. It needs no key, and CI runs it for pull requests that change the investigation, its tools, or this folder.
+
+## Add a case
+
+1. Describe it in `cases.py`. The alert gives only what an engineer on call would see.
+2. Add its config to `agents/`, and its name to the choices in `record-sregym.yml`.
+3. Add its words and a right diagnosis to `test_sregym_pipeline.py`.
+4. Look in the cluster for names that give the fault away.

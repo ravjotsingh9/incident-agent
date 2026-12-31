@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import sys
@@ -23,13 +22,15 @@ from tests.sample_system import LIBRARY_APP
 
 freezereplay_or_skip()
 
+from freezereplay.freeze import load_recording  # noqa: E402
 from freezereplay.replay import FrozenRunMiss, ReplaySession, use_session  # noqa: E402
 
 FROZEN = FOLDER / f"{TASK['id']}.json"
 
 
 def load(path: Path = FROZEN) -> dict[str, Any]:
-    return json.loads(path.read_text(encoding="utf-8"))
+    """With full calls, also from a file that stores each message once."""
+    return load_recording(path)
 
 
 def replay(frozen: dict[str, Any], llm: Any = None) -> dict[str, Any]:
