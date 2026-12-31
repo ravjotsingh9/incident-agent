@@ -76,7 +76,11 @@ def commands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Command:
     return replace
 
 
-def stand_ins(commands: Command, printed: str, uv: str = 'env > "$0.env"') -> dict[str, Path]:
+# The last argument is the name of the problem.
+MADE = """echo "Fault injected for problem '${@: -1}'. Exiting." """
+
+
+def stand_ins(commands: Command, printed: str, uv: str = f'env > "$0.env"\n{MADE}') -> dict[str, Path]:
     kubectl = f"case \"$*\" in *' get '*) echo '{printed}';; esac"
     bodies = {"git": "", "bash": "", "kind": "", "uv": uv, "kubectl": kubectl}
     return {name: commands(name, body) for name, body in bodies.items()}
@@ -88,24 +92,31 @@ def stand_ins(commands: Command, printed: str, uv: str = 'env > "$0.env"') -> di
 @pytest.mark.parametrize("name", CASES)
 def test_sregym_makes_the_incident(commands: Command, capture: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
     monkeypatch.setenv("GEMINI_API_KEY", "a-key")
-    calls = stand_ins(commands, VISIBLE[name])
+    # Only a case with an alert of its own says how its fault can be seen.
+    calls = stand_ins(commands, VISIBLE.get(name, ""))
     cluster.start(CASES[name], timeout=5)
     assert SREGYM_COMMIT in calls["git"].read_text() and "submodule update" in calls["git"].read_text()
     assert "kind/setup_kind_cluster.sh" in calls["bash"].read_text()
     started = calls["uv"].read_text()
     assert "--frozen" in started and "--use-external-harness" in started
-    assert started.rstrip().endswith(f"--problem {CASES[name].problem}")
+    assert started.rstrip().endswith(f"--profile {CASES[name].profile} --problem {CASES[name].problem}")
     # Its own namespace would tell the agent that this is a test.
     assert "delete namespace sregym" in calls["kubectl"].read_text()
     environment = (tmp_path / "bin" / "uv.env").read_text()
     assert f"KUBECONFIG={capture / 'kubeconfig'}\n" in environment and "a-key" not in environment
 
 
-@pytest.mark.parametrize("name", CASES)
+@pytest.mark.parametrize("name", NOT_VISIBLE)
 def test_a_fault_that_cannot_be_seen_is_an_error(commands: Command, capture: Path, name: str) -> None:
     stand_ins(commands, NOT_VISIBLE[name])
     with pytest.raises(cluster.ClusterError, match=f"the fault of {name} could not be seen within 0 seconds"):
         cluster.start(CASES[name], timeout=0)
+
+
+def test_a_fault_that_sregym_did_not_make_is_an_error(commands: Command, capture: Path) -> None:
+    stand_ins(commands, QUOTA_ERROR, uv="echo skipping this attempt")
+    with pytest.raises(cluster.ClusterError, match="did not make the fault of namespace_memory_limit"):
+        cluster.start(CASES["sregym-memory-quota"], timeout=5)
 
 
 def test_a_failure_of_sregym_is_an_error(commands: Command, capture: Path) -> None:
@@ -117,7 +128,7 @@ def test_a_failure_of_sregym_is_an_error(commands: Command, capture: Path) -> No
 
 def test_a_process_that_sregym_leaves_is_stopped(commands: Command, capture: Path, tmp_path: Path) -> None:
     left = tmp_path / "left"
-    stand_ins(commands, QUOTA_ERROR, uv=f'sleep 60 > /dev/null 2>&1 & echo $! > "{left}"')
+    stand_ins(commands, QUOTA_ERROR, uv=f'sleep 60 & echo $! > "{left}"\n{MADE}')
     cluster.start(CASES["sregym-memory-quota"], timeout=5)
     deadline = time.monotonic() + 5
     while state := subprocess.run(["ps", "-o", "stat=", "-p", left.read_text().strip()], capture_output=True, text=True).stdout:
@@ -130,9 +141,19 @@ def test_a_process_that_sregym_leaves_is_stopped(commands: Command, capture: Pat
 # The cases -----------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", CASES)
+@pytest.mark.parametrize("name", RIGHT)
 def test_a_case_accepts_only_its_own_cause(name: str) -> None:
     assert [task_id for task_id, text in RIGHT.items() if CASES[name].accepts(text)] == [name]
+
+
+@pytest.mark.parametrize("name", [name for name in CASES if name not in RIGHT])
+def test_a_case_without_an_alert_of_its_own_gives_nothing_away(name: str) -> None:
+    case = CASES[name]
+    # The grade says whether the diagnosis is right, so a wrong one is saved too.
+    assert case.accepts("The network is slow.") and not case.symptom and case.profile == "full"
+    told = {other.alert for other in CASES.values() if other.namespace == case.namespace and other.task_id not in RIGHT}
+    assert told == {case.alert}, "the alert has to be the same for every problem of an application"
+    assert case.problem not in json.dumps(case.task)
 
 
 @pytest.mark.parametrize("name", CASES)
@@ -184,7 +205,7 @@ def pipeline(commands: Command, capture: Path, monkeypatch: pytest.MonkeyPatch) 
         "kind": commands("kind", ""),
         "git": commands("git", ""),
         "bash": commands("bash", f"echo '{KUBECONFIG}' > \"$KUBECONFIG\""),
-        "uv": commands("uv", ""),
+        "uv": commands("uv", MADE),
     }
     with model_stand_in() as settings:
         for name, value in settings.items():
@@ -256,6 +277,8 @@ def _trace(*spans: dict[str, Any]) -> dict[str, Any]:
         (_changed(trace=_trace(_span("execute_tool", {"source": "kubernetes", "degraded": True, "error": "x"}), _span("chat"))), "no tool call"),
         (_changed(trace=_trace(GOOD["trace"]["roots"][0]["children"][0], _span("chat", status="ERROR"))), "last model call failed"),
         (_changed(final_answer="provider_failed: HTTP 429"), "does not name the quota"),
+        (_changed(task={"id": "sregym-blocked-network"}, final_answer="The network is slow."), None),
+        (_changed(task={"id": "sregym-blocked-network"}, final_answer=" "), "it has no diagnosis"),
         (_changed(task={"id": "other"}), "no known case"),
         (_changed(extra=SECRET), "client-key-data"),
         (_changed(extra="the-secret-line-of-the-key"), "client-key-data"),
@@ -301,5 +324,7 @@ def test_a_recording_of_a_live_model_replays(frozen: Path) -> None:
     freezereplay_or_skip()
     from tests.sregym.record import replay
 
-    assert CASES[frozen.stem].accepts(json.loads(frozen.read_text(encoding="utf-8"))["final_answer"])
+    recorded = json.loads(frozen.read_text(encoding="utf-8"))
+    assert CASES[frozen.stem].accepts(recorded["final_answer"])
+    assert frozen.stem not in json.dumps(recorded["messages"]), "the name of the case tells the model something"
     replay(frozen)

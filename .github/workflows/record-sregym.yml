@@ -15,6 +15,20 @@ on:
           - sregym-memory-quota
           - sregym-wrong-pods
           - sregym-stuck-jobs
+          - sregym-slow-request-filter
+          - sregym-blocked-network
+          - sregym-variable-set-twice
+          - sregym-webhook-memory-limits
+          - sregym-stuck-deletion
+          - sregym-unreadable-message
+          - sregym-node-local-service
+          - sregym-dns-denies-service
+          - sregym-cache-password
+          - sregym-old-password
+          - sregym-wrong-port-and-node
+          - sregym-shared-disk
+          - sregym-update-stops-all-pods
+          - sregym-retry-overload
 
 permissions:
   contents: read

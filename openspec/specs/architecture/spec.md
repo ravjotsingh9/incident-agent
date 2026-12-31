@@ -349,13 +349,19 @@ The GitHub workflow that records the agent with a live model SHALL start only by
 - THEN the job that has the key does not run
 
 ### Requirement: A recording on a real cluster is checked before it is saved
-The agent SHALL be recorded on a temporary cluster that is deleted afterwards. A recording SHALL be saved only when it read the cluster, names the cause of its case, holds no credential of the cluster, and replays without a model and without the cluster.
+The agent SHALL be recorded on a temporary cluster that is deleted afterwards. A recording SHALL be saved only when it read the cluster, has a diagnosis, holds no credential of the cluster, and replays without a model and without the cluster. When its case says which words name the cause, the diagnosis SHALL have them. When its case has only the words of SREGym, the agent SHALL NOT be told more than SREGym tells its own agents.
 
 #### Scenario: A recording that does not name the cause
-- GIVEN a live run whose diagnosis does not name the cause of its case
+- GIVEN a case that says which words name its cause
+- AND a live run whose diagnosis does not have them
 - WHEN the recording is checked
 - THEN it is refused and not saved
 - AND the cluster is deleted
+
+#### Scenario: A wrong diagnosis of a case with only the words of SREGym
+- GIVEN a live run of such a case with a wrong diagnosis
+- WHEN the recording is checked
+- THEN it is saved, and its grade shows that the diagnosis did not pass
 
 #### Scenario: The agent changes after a recording
 - GIVEN a saved recording of a case
