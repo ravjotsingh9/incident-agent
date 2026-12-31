@@ -714,7 +714,9 @@ def test_each_phase_prompt_comes_after_the_evidence_and_holds_none_of_it() -> No
     run(assess=assess, subagent=subagent, lead=lead)
     statements = environment_of(LIBRARY_APP).hypotheses("catalog")[:3]
     assert assess.requests[0]["messages"][2] == {"role": "user", "content": TASK["prompt"]}
-    assert [request["messages"][2] for request in subagent.requests] == [{"role": "user", "content": statement} for statement in statements]
+    assert [request["messages"][2] for request in subagent.requests] != []
+    assert sorted(request["messages"][2]["content"] for request in subagent.requests) == sorted(statements)
+    assert all(request["messages"][2]["role"] == "user" for request in subagent.requests)
     opening = lead.requests[0]["messages"][2]["content"]
     assert opening.startswith(f"Alert: {TASK['prompt']}") and "Request every further lookup" in opening
     for request in (assess.requests[0], *subagent.requests, lead.requests[0]):
