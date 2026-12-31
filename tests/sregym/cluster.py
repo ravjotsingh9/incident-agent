@@ -16,6 +16,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -58,40 +59,67 @@ def download(source: Path) -> None:
     _run("git", "fetch", "--quiet", "--depth", "1", SREGYM, SREGYM_COMMIT, cwd=source)
     _run("git", "checkout", "--quiet", "FETCH_HEAD", cwd=source)
     _run("git", "submodule", "update", "--quiet", "--init", "--depth", "1", cwd=source)
+    # The charts of the online shop, which are a submodule of that submodule. The others are large and not used here.
+    _run("git", "-C", "SREGym-applications", "submodule", "update", "--quiet", "--init", "--depth", "1", "astronomy-shop", cwd=source)
 
 
 def start(case: Case, timeout: float = 180) -> None:
-    """Create SREGym's own cluster, and let it deploy its application and make the fault."""
+    """Make the incident of a case, and wait until its fault can be seen."""
     CAPTURE.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as folder:
         source = Path(folder) / "sregym"
         download(source)
-        env = {name: os.environ[name] for name in SREGYM_VARIABLES if name in os.environ}
-        env |= {"KUBECONFIG": str(KUBECONFIG), "KIND_CLUSTER_NAME": CLUSTER, "SREGYM_CACHE_DIR": f"{folder}/cache"}
-        env |= {"API_BIND_HOST": "127.0.0.1"}
-        # Leaves the Helm settings of the user alone.
-        env |= {f"HELM_{kind}_HOME": f"{folder}/helm/{kind.lower()}" for kind in ("CACHE", "CONFIG", "DATA")}
-        _run("bash", "kind/setup_kind_cluster.sh", cwd=source, env=env, show=True)
-        make_fault = ("main.py", "--use-external-harness", "--profile", "svelte", "--problem", case.problem)
-        _run_and_stop_the_rest("uv", "run", "--frozen", "--no-dev", *make_fault, cwd=source, env=env)
+        make_fault(case.problem, source)
     _wait_until_visible(case, timeout)
     # Holds a server for the agents that SREGym runs, and its name would tell the agent that this is a test.
     _kubectl("delete", "namespace", "sregym", "--ignore-not-found")
 
 
-def _run_and_stop_the_rest(*command: str, cwd: Path, env: dict[str, str]) -> None:
-    """Run a command, and stop the processes that it leaves. SREGym leaves a `kubectl port-forward`."""
+def make_fault(problem: str, source: Path, profile: str = "svelte") -> None:
+    """Create SREGym's own cluster, and let it deploy an application and break it."""
+    with tempfile.TemporaryDirectory() as folder:
+        env = {name: os.environ[name] for name in SREGYM_VARIABLES if name in os.environ}
+        env |= {"KUBECONFIG": str(KUBECONFIG), "KIND_CLUSTER_NAME": CLUSTER, "SREGYM_CACHE_DIR": f"{folder}/cache"}
+        # Its messages then stay on one line.
+        env |= {"API_BIND_HOST": "127.0.0.1", "COLUMNS": "400"}
+        # Leaves the Helm settings of the user alone.
+        env |= {f"HELM_{kind}_HOME": f"{folder}/helm/{kind.lower()}" for kind in ("CACHE", "CONFIG", "DATA")}
+        _run("bash", "kind/setup_kind_cluster.sh", cwd=source, env=env, show=True)
+        command = ("main.py", "--use-external-harness", "--profile", profile, "--problem", problem)
+        printed = _run_and_stop_the_rest("uv", "run", "--frozen", "--no-dev", *command, cwd=source, env=env)
+    # It also ends without an error when it could not deploy the application.
+    if f"Fault injected for problem '{problem}'" not in printed:
+        raise ClusterError(f"SREGym did not make the fault of {problem}")
+
+
+def _run_and_stop_the_rest(*command: str, cwd: Path, env: dict[str, str]) -> str:
+    """Run a command, stop the processes that it leaves, and return what it printed. It is shown too.
+
+    SREGym leaves a `kubectl port-forward`, which also keeps the output open. So a thread reads it.
+    """
     try:
-        process = subprocess.Popen(command, cwd=cwd, env=env, start_new_session=True)
+        process = subprocess.Popen(command, cwd=cwd, env=env, start_new_session=True, stdout=subprocess.PIPE, text=True, errors="replace")
     except FileNotFoundError:
         raise ClusterError(f"{command[0]} is not installed") from None
+    printed: list[str] = []
+
+    def show() -> None:
+        assert process.stdout
+        for line in process.stdout:
+            printed.append(line)
+            print(line, end="", flush=True)
+
+    reader = threading.Thread(target=show, daemon=True)
+    reader.start()
     try:
         code = process.wait()
     finally:
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(process.pid, signal.SIGTERM)
+    reader.join(timeout=10)
     if code:
         raise ClusterError(f"`{' '.join(command)}` failed with exit code {code}")
+    return "".join(printed)
 
 
 def _wait_until_visible(case: Case, timeout: float) -> None:

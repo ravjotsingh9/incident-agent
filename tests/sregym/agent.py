@@ -36,7 +36,7 @@ KEPT = {"LLM_REQUESTS_PER_MINUTE"}
 
 
 @contextmanager
-def _only_these_settings() -> Iterator[None]:
+def only_these_settings() -> Iterator[None]:
     before = dict(os.environ)
     for name in before:
         if name.startswith(("LLM_", "INVESTIGATION_")) and name not in KEPT:
@@ -49,16 +49,15 @@ def _only_these_settings() -> Iterator[None]:
         os.environ.update(before)
 
 
-def _runtime(task_id: str) -> InvestigationRuntime:
-    # The task comes from the case and not from the recording, so that a replay notices a changed alert.
-    task = CASES[task_id].task
-    return InvestigationRuntime(task, llm=live_models(KUBERNETES), store=MemoryStore(system=SYSTEM), investigation_id=task_id, system=SYSTEM)
+def runtime_for(task: dict[str, Any]) -> InvestigationRuntime:
+    return InvestigationRuntime(task, llm=live_models(KUBERNETES), store=MemoryStore(system=SYSTEM), investigation_id=task["id"], system=SYSTEM)
 
 
 def investigate(task: dict[str, Any]) -> str:
     """What `freezereplay check` runs. The recording answers every model and tool call."""
-    with _only_these_settings():
-        return _runtime(task["id"]).run()
+    with only_these_settings():
+        # The task comes from the case and not from the recording, so that a replay notices a changed alert.
+        return runtime_for(CASES[task["id"]].task).run()
 
 
 def record(task_id: str) -> int:
@@ -76,8 +75,8 @@ def record(task_id: str) -> int:
     path = live_capture_path(task_id)
     # A capture that is there already would get this run added.
     path.unlink(missing_ok=True)
-    with _only_these_settings():
-        runtime = _runtime(task_id)
+    with only_these_settings():
+        runtime = runtime_for(CASES[task_id].task)
         # The recording holds redacted results. The agent has to read the same ones now, because it tells the model how
         # long a result is and cuts it into pages. A replay would otherwise send other lengths.
         redactor = Redactor(load_rules(POLICY))

@@ -11,27 +11,16 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
 from typing import Any
 
 from tests.publishing import problems as private_problems
 from tests.sregym.cases import CASES, SREGYM_COMMIT
-from tests.sregym.cluster import CAPTURE, SREGYM_VARIABLES, ClusterError, _run, download
+from tests.sregym.cluster import ClusterError
+from tests.sregym.sregym_source import JUDGE_MODEL, GradeError, api_key, judge, prepare
 
 FOLDER = Path(__file__).resolve().parent
-# A stronger model than the one that writes the diagnosis, which is `gemini-3.5-flash-lite`.
-JUDGE_MODEL = "gemini-3.8-flash"
-GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai/"
-# SREGym and its packages, at the commit that also made the incident.
-SOURCE = CAPTURE / "sregym"
-
-
-class GradeError(Exception):
-    """There is no grade. This says nothing about the diagnosis."""
 
 
 def fingerprint(diagnosis: str) -> str:
@@ -39,55 +28,20 @@ def fingerprint(diagnosis: str) -> str:
     return hashlib.sha256(diagnosis.encode()).hexdigest()
 
 
-def _environment() -> dict[str, str]:
-    return {name: os.environ[name] for name in SREGYM_VARIABLES if name in os.environ}
-
-
-def prepare() -> None:
-    """Download SREGym and the packages that its lock file names. This gets no key."""
-    if not (SOURCE / ".git").exists():
-        download(SOURCE)
-    _run("uv", "sync", "--quiet", "--frozen", "--no-dev", cwd=SOURCE, env=_environment())
-
-
 def grade(recording: Path, out: Path) -> dict[str, Any]:
     recorded = json.loads(recording.read_text(encoding="utf-8"))
     case, diagnosis = CASES[recorded["task_id"]], recorded["final_answer"]
-    key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not key:
-        raise GradeError("GEMINI_API_KEY is not set")
-    env = _environment() | {
-        # The address that the agent uses too, which takes requests in the form of OpenAI.
-        "JUDGE_MODEL_ID": f"openai/{JUDGE_MODEL}",
-        "JUDGE_API_BASE": os.environ.get("GEMINI_BASE_URL") or GEMINI,
-        "JUDGE_API_KEY": key,
-        # LiteLLM otherwise downloads a list of prices when it starts.
-        "LITELLM_LOCAL_MODEL_COST_MAP": "True",
-    }
-    with tempfile.TemporaryDirectory() as folder:
-        text, result = Path(folder) / "diagnosis.txt", Path(folder) / "grade.json"
-        text.write_text(diagnosis, encoding="utf-8")
-        # From standard input, because Python would look for modules next to the script first, and ours have common names.
-        command = [str(SOURCE / ".venv" / "bin" / "python"), "-", case.problem, str(text), str(result)]
-        script = (FOLDER / "judge.py").read_text(encoding="utf-8")
-        try:
-            code = subprocess.run(command, input=script, text=True, cwd=SOURCE, env=env, check=False).returncode
-        except FileNotFoundError:
-            raise GradeError("SREGym is not prepared") from None
-        if code or not result.exists():
-            raise GradeError("the judge gave no grade. The output above says why")
-        judged = json.loads(result.read_text(encoding="utf-8"))
     found = {
         "task_id": case.task_id,
         "diagnosis_sha256": fingerprint(diagnosis),
         "judge_model": JUDGE_MODEL,
         "sregym_commit": SREGYM_COMMIT,
-        **judged,
+        **judge(case.problem, diagnosis),
     }
     saved = json.dumps(found, indent=2, ensure_ascii=False) + "\n"
     # The test of the whole folder would refuse these after the grade is committed.
     private = list(private_problems([(out.name, saved)]))
-    if key in saved or private:
+    if api_key() in saved or private:
         raise GradeError("; ".join(private) or "the grade holds the API key")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(saved, encoding="utf-8")

@@ -19,7 +19,7 @@ from typing import Any, Iterator, Optional
 
 import yaml
 
-from tests.publishing import problems as private_problems
+from tests.publishing import problems as unpublishable
 from tests.sregym.cases import CASES
 
 CREDENTIAL_FIELDS = ("client-certificate-data", "client-key-data", "token", "password")
@@ -70,7 +70,7 @@ def _credentials(kubeconfig: Path) -> Iterator[tuple[str, str]]:
                 yield from ((field, line) for line in decoded.splitlines() if line and not line.startswith("-----"))
 
 
-def _private_problems(texts: dict[str, str], kubeconfig: Optional[Path]) -> Iterator[str]:
+def private_problems(texts: dict[str, str], kubeconfig: Optional[Path]) -> Iterator[str]:
     """Names what was found and where, but never the value."""
     credentials = list(_credentials(kubeconfig)) if kubeconfig else []
     if kubeconfig and not credentials:
@@ -81,14 +81,14 @@ def _private_problems(texts: dict[str, str], kubeconfig: Optional[Path]) -> Iter
         if TOKEN.search(text):
             yield f"{name} holds a token or a private key"
     # The test of the whole folder would refuse these after the recording is committed.
-    yield from private_problems(texts.items())
+    yield from unpublishable(texts.items())
 
 
 def check(run: Path, others: list[Path], kubeconfig: Optional[Path] = None) -> list[str]:
     """Why the recording is not fit to publish. Empty when it is."""
     try:
         texts = {str(path): path.read_text(encoding="utf-8") for path in (run, *others)}
-        return [*_run_problems(json.loads(texts[str(run)])), *_private_problems(texts, kubeconfig)]
+        return [*_run_problems(json.loads(texts[str(run)])), *private_problems(texts, kubeconfig)]
     except OSError as error:
         return [f"cannot read {error.filename}: {error.strerror}"]
     except (ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as error:

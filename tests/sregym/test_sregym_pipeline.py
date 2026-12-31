@@ -76,7 +76,11 @@ def commands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Command:
     return replace
 
 
-def stand_ins(commands: Command, printed: str, uv: str = 'env > "$0.env"') -> dict[str, Path]:
+# The last argument is the name of the problem.
+MADE = """echo "Fault injected for problem '${@: -1}'. Exiting." """
+
+
+def stand_ins(commands: Command, printed: str, uv: str = f'env > "$0.env"\n{MADE}') -> dict[str, Path]:
     kubectl = f"case \"$*\" in *' get '*) echo '{printed}';; esac"
     bodies = {"git": "", "bash": "", "kind": "", "uv": uv, "kubectl": kubectl}
     return {name: commands(name, body) for name, body in bodies.items()}
@@ -115,9 +119,15 @@ def test_a_failure_of_sregym_is_an_error(commands: Command, capture: Path) -> No
     assert calls["kubectl"].read_text() == ""
 
 
+def test_a_fault_that_sregym_did_not_make_is_an_error(commands: Command, capture: Path) -> None:
+    stand_ins(commands, QUOTA_ERROR, uv="echo skipping this attempt")
+    with pytest.raises(cluster.ClusterError, match="did not make the fault of namespace_memory_limit"):
+        cluster.start(CASES["sregym-memory-quota"], timeout=5)
+
+
 def test_a_process_that_sregym_leaves_is_stopped(commands: Command, capture: Path, tmp_path: Path) -> None:
     left = tmp_path / "left"
-    stand_ins(commands, QUOTA_ERROR, uv=f'sleep 60 > /dev/null 2>&1 & echo $! > "{left}"')
+    stand_ins(commands, QUOTA_ERROR, uv=f'sleep 60 & echo $! > "{left}"\n{MADE}')
     cluster.start(CASES["sregym-memory-quota"], timeout=5)
     deadline = time.monotonic() + 5
     while state := subprocess.run(["ps", "-o", "stat=", "-p", left.read_text().strip()], capture_output=True, text=True).stdout:
@@ -184,7 +194,7 @@ def pipeline(commands: Command, capture: Path, monkeypatch: pytest.MonkeyPatch) 
         "kind": commands("kind", ""),
         "git": commands("git", ""),
         "bash": commands("bash", f"echo '{KUBECONFIG}' > \"$KUBECONFIG\""),
-        "uv": commands("uv", ""),
+        "uv": commands("uv", MADE),
     }
     with model_stand_in() as settings:
         for name, value in settings.items():

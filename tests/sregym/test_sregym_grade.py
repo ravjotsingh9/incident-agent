@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from tests.sregym import grade
+from tests.sregym import grade, sregym_source
 from tests.sregym.cases import CASES
 
 FOLDER = Path(grade.__file__).resolve().parent
@@ -34,9 +34,10 @@ def recording(tmp_path: Path) -> Path:
 @pytest.fixture
 def judge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     """Puts a script in place of the Python of SREGym. Returns the file with what the script was given."""
-    monkeypatch.setattr(grade, "SOURCE", tmp_path / "sregym")
+    monkeypatch.setattr(sregym_source, "SOURCE", tmp_path / "sregym")
     monkeypatch.setenv("GEMINI_API_KEY", " a-key\n")
     monkeypatch.setenv("OPENAI_API_KEY", "another-key")
+    monkeypatch.setenv("KUBECONFIG", "/my/cluster")
     python = tmp_path / "sregym" / ".venv" / "bin" / "python"
     python.parent.mkdir(parents=True)
 
@@ -44,10 +45,11 @@ def judge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
         given = tmp_path / "given.json"
         python.write_text(
             f"#!{sys.executable}\nimport json, os, sys\n"
-            f"given = [sys.argv[2], open(sys.argv[3]).read(), dict(os.environ)]\n"
+            f"step, problem, diagnosis, out = sys.argv[3:]\n"
+            f"given = [step, problem, open(diagnosis).read(), dict(os.environ)]\n"
             f"open({str(given)!r}, 'w').write(json.dumps(given))\n"
             f"judged = {judged!r}\n"
-            f"if judged: open(sys.argv[4], 'w').write(json.dumps(judged))\n"
+            f"if judged: open(out, 'w').write(json.dumps(judged))\n"
             f"sys.exit({code})\n",
             encoding="utf-8",
         )
@@ -62,9 +64,10 @@ def test_a_grade_is_saved_with_the_text_that_it_belongs_to(judge: Any, recording
     found = grade.grade(recording, tmp_path / "grades" / "a.json")
     assert json.loads((tmp_path / "grades" / "a.json").read_text(encoding="utf-8")) == found
     assert found["diagnosis_sha256"] == grade.fingerprint(DIAGNOSIS) and found["score"] == 0.66
-    problem, diagnosis, environment = json.loads(given.read_text(encoding="utf-8"))
-    assert (problem, diagnosis) == ("namespace_memory_limit", DIAGNOSIS)
-    assert environment["JUDGE_API_KEY"] == "a-key" and environment["JUDGE_API_BASE"] == grade.GEMINI
+    step, problem, diagnosis, environment = json.loads(given.read_text(encoding="utf-8"))
+    assert (step, problem, diagnosis) == ("judge", "namespace_memory_limit", DIAGNOSIS)
+    assert environment["JUDGE_API_KEY"] == "a-key" and environment["JUDGE_API_BASE"] == sregym_source.GEMINI
+    assert environment["KUBECONFIG"] != "/my/cluster"
     assert "GEMINI_API_KEY" not in environment and "OPENAI_API_KEY" not in environment
 
 
@@ -91,10 +94,10 @@ def test_there_is_no_grade_without_a_key(recording: Path, tmp_path: Path, monkey
 
 def test_the_download_gets_no_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GEMINI_API_KEY", "a-key")
-    monkeypatch.setattr(grade, "SOURCE", tmp_path)
+    monkeypatch.setattr(sregym_source, "SOURCE", tmp_path)
     (tmp_path / ".git").mkdir()
     calls: list[Any] = []
-    monkeypatch.setattr(grade, "_run", lambda *command, **options: calls.append((command, options["env"])))
+    monkeypatch.setattr(sregym_source, "_run", lambda *command, **options: calls.append((command, options["env"])))
     grade.prepare()
     [(command, environment)] = calls
     assert command[:2] == ("uv", "sync") and "--frozen" in command and "GEMINI_API_KEY" not in environment
