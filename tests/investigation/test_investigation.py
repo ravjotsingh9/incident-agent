@@ -165,7 +165,7 @@ def test_unknown_alert_reaches_the_model_with_its_own_identity() -> None:
     assess = Script(text("Disk usage is far above normal."))
     task = {"id": "alert-loans-diskfull", "prompt": "loans alert DiskFull.", "service": "loans"}
     run(task=task, assess=assess)
-    first = assess.requests[0]["messages"][1]["content"]
+    first = "\n".join(m["content"] for m in assess.requests[0]["messages"] if m["role"] == "user")
     assert "DiskFull" in first and "loans" in first and "catalog" not in first.lower()
 
 
@@ -225,7 +225,7 @@ def test_the_usual_evidence_is_stored_before_the_first_model_request() -> None:
     assert "get_commit_diff" in {row["tool_name"] for row in seen}
     # Every role that reasons about the cause reads every result, with its handle.
     for script in (assess, subagent, lead):
-        content = script.requests[0]["messages"][1]["content"]
+        content = "\n".join(str(m.get("content") or "") for m in script.requests[0]["messages"] if m.get("role") == "user")
         assert all(f'"handle": "{row["id"]}"' in content for row in seen)
 
 
@@ -523,7 +523,7 @@ def test_subagent_calls_overlap_up_to_the_cap(monkeypatch: pytest.MonkeyPatch) -
 
 def test_handles_follow_hypothesis_order_not_timing() -> None:
     def reply(messages: Any) -> dict[str, Any]:
-        first = "recent deploy" in messages[1]["content"]
+        first = "recent deploy" in messages[-1]["content"]
         time.sleep(0.15 if first else 0)
         return text(f"The {'deploy' if first else 'other'} theory was tested here.")
 
@@ -688,3 +688,34 @@ def test_a_replay_without_a_session_has_no_assessment_clock(monkeypatch: pytest.
     runtime = replayed(assess=Script(slow))
     [first] = [row for row in runtime.store.list_notifications("inv-1") if row["kind"] == "initial_assessment"]
     assert "late" not in first["body"]
+
+
+# One shared evidence message (issue #13) ---------------------------------------------------------
+
+
+def test_the_survey_evidence_is_one_message_that_every_first_request_shares() -> None:
+    """FreezeReplay stores an identical message once, and providers can cache a shared prefix."""
+    inject_fault("stale-index-after-release")
+    assess, subagent, lead = Script(text("Catalog latency is far above normal.")), Script(text("The recent deploy matches the alert.")), Script(text("Enough."), diagnosis())
+    runtime, _ = run(assess=assess, subagent=subagent, lead=lead)
+    firsts = [assess.requests[0], *subagent.requests, lead.requests[0]]
+    assert len(firsts) == 5
+    shared = firsts[0]["messages"][1]
+    assert shared["role"] == "user" and shared["content"].startswith("Evidence:\n")
+    for request in firsts:
+        assert request["messages"][1] == shared
+    handles = [row["id"] for row in runtime.store.list_evidence("inv-1") if row["tool_name"] != "subagent"]
+    assert all(f'"handle": "{handle}"' in shared["content"] for handle in handles)
+
+
+def test_each_phase_prompt_comes_after_the_evidence_and_holds_none_of_it() -> None:
+    inject_fault("stale-index-after-release")
+    assess, subagent, lead = Script(text("Catalog latency is far above normal.")), Script(text("The recent deploy matches the alert.")), Script(text("Enough."), diagnosis())
+    run(assess=assess, subagent=subagent, lead=lead)
+    statements = environment_of(LIBRARY_APP).hypotheses("catalog")[:3]
+    assert assess.requests[0]["messages"][2] == {"role": "user", "content": TASK["prompt"]}
+    assert [request["messages"][2] for request in subagent.requests] == [{"role": "user", "content": statement} for statement in statements]
+    opening = lead.requests[0]["messages"][2]["content"]
+    assert opening.startswith(f"Alert: {TASK['prompt']}") and "Request every further lookup" in opening
+    for request in (assess.requests[0], *subagent.requests, lead.requests[0]):
+        assert "Evidence:" not in request["messages"][2]["content"] and '"handle": "ev-' not in request["messages"][2]["content"]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -96,3 +97,26 @@ def test_a_new_recording_holds_the_same_calls(tmp_path: Path) -> None:
     for calls in ("llm_calls", "tool_calls"):
         assert again[calls] == stored[calls]
     assert again["final_answer"] == stored["final_answer"]
+
+
+def test_the_recording_holds_the_survey_evidence_in_one_message() -> None:
+    """Issue #13: a message that every first request shares is stored once by FreezeReplay."""
+    non_verifier = [
+        call for call in load()["llm_calls"]
+        if not str(call["input_messages"][0].get("content") or "").startswith("You are the verifier.")
+    ]
+    holding = {
+        json.dumps(message, sort_keys=True)
+        for call in non_verifier
+        for message in call["input_messages"]
+        if message.get("role") == "user" and '"handle": "ev-1"' in str(message.get("content"))
+    }
+    assert len(holding) == 1, f"{len(holding)} different messages hold the survey evidence"
+    assert json.loads(holding.pop())["content"].startswith("Evidence:\n")
+    raw = json.loads(FROZEN.read_text(encoding="utf-8"))
+    stored = [
+        message
+        for message in (raw.get("messages") or {}).values()
+        if '"handle": "ev-1"' in str(message.get("content")) and str(message.get("content")).startswith("Evidence:\n")
+    ]
+    assert raw.get("schema_version") == "freezereplay.frozen.v2" and len(stored) == 1
