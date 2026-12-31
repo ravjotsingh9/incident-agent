@@ -11,6 +11,7 @@ on:
       - tests/sregym/**
       - requirements*.txt
       - .github/scripts/**
+      - .github/actions/**
       - .github/workflows/record-sregym.yml
       - .github/workflows/benchmark-sregym.yml
       - .github/workflows/sregym-cluster.yml

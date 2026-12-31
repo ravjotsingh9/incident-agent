@@ -9,39 +9,16 @@ on:
 permissions:
   contents: read
 
-concurrency: benchmark-sregym
+# The same name as in record-sregym.yml, because the two share the limit of the key. The later one waits.
+concurrency: sregym-gemini-key
 
 jobs:
   benchmark:
     if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main'
     environment: sregym-recording
     runs-on: ubuntu-latest
-    timeout-minutes: 75
-    strategy:
-      # One problem that fails must not stop the others.
-      fail-fast: false
-      # No `max-parallel`, because then one approval covers every problem.
-      matrix:
-        problem:
-          - cronjob_sidecar_blocks_completion_hotel_reservation
-          - edge_request_filter_cpu_saturation
-          - network_policy_block
-          - env_variable_shadowing_astronomy_shop
-          - mutating_webhook_resource_limits_social_network
-          - finalizer_deadlock_controller_hotel_reservation
-          - kafka_poison_pill_hol_block
-          - internal_traffic_policy_local_astronomy_shop
-          - service_dns_resolution_failure_social_network
-          - service_wrong_pod_selection_hotel_reservation
-          - namespace_memory_limit
-          - valkey_auth_disruption
-          - secret_rotation_stale_env_credentials_astronomy_shop
-          - unschedulable_incorrect_port_assignment
-          - duplicate_pvc_mounts_social_network
-          - rolling_update_misconfigured_social_network
-          - search_rate_retry_collapse_hotel_reservation
-    env:
-      PROBLEM: ${{ matrix.problem }}
+    # The longest that GitHub allows. A run takes about three to four hours.
+    timeout-minutes: 360
     steps:
       - name: Check out the repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,38 +38,145 @@ jobs:
       - name: Prepare the machine for SREGym
         run: bash .github/scripts/prepare-sregym.sh
 
-      - name: Create the cluster and the fault
-        run: python -m tests.sregym.benchmark start "$PROBLEM"
+      - name: Start no problem after five hours
+        run: echo "LAST_START=$(( $(date +%s) + 5 * 3600 ))" >> "$GITHUB_ENV"
 
-      - name: Diagnose with live Gemini
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: bash .github/scripts/with-key.sh tests/sregym/capture/results python -m tests.sregym.benchmark diagnose "$PROBLEM"
+      # One after another, because they share one key that allows 10 requests in a minute, and one job needs one approval.
+      # A problem that fails does not stop the next one. The page then shows it without a result.
+      - name: "1. A sidecar never exits, so scheduled jobs pile up"
+        uses: ./.github/actions/sregym-problem
+        continue-on-error: true
+        with:
+          problem: cronjob_sidecar_blocks_completion_hotel_reservation
+          key: ${{ secrets.GEMINI_API_KEY }}
 
-      - name: Delete the cluster
-        run: python -m tests.sregym.cluster delete
+      - name: "2. A slow pattern in a request filter uses all the CPU of the edge proxy"
+        uses: ./.github/actions/sregym-problem
+        continue-on-error: true
+        with:
+          problem: edge_request_filter_cpu_saturation
+          key: ${{ secrets.GEMINI_API_KEY }}
 
-      - name: Grade the diagnosis with live Gemini
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: bash .github/scripts/with-key.sh tests/sregym/capture/results python -m tests.sregym.benchmark grade "$PROBLEM"
+      - name: "3. A network policy cuts one service off"
+        uses: ./.github/actions/sregym-problem
+        continue-on-error: true
+        with:
+          problem: network_policy_block
+          key: ${{ secrets.GEMINI_API_KEY }}
 
-      - name: Pass the result to the next job
-        # Without a grade too, so that the page can say why there is none.
+      - name: "4. A variable is set twice, and the wrong value wins"
+        uses: ./.github/actions/sregym-problem
+        continue-on-error: true
+        with:
+          problem: env_variable_shadowing_astronomy_shop
+          key: ${{ secrets.GEMINI_API_KEY }}
+
+      - name: "5. An admission webhook rewrites the memory limits of new pods"
+        uses: ./.github/actions/sregym-problem
+        continue-on-error: true
+        with:
+          problem: mutating_webhook_resource_limits_social_network
+          key: ${{ secrets.GEMINI_API_KEY }}
+
+      - name: "6. A controller lost the permission to finish a deletion"
+        uses: ./.github/actions/sregym-problem
+        continue-on-error: true
+        with:
+          problem: finalizer_deadlock_controller_hotel_reservation
+          key: ${{ secrets.GEMINI_API_KEY }}
+
+      - name: "7. One unreadable message blocks a queue"
+        uses: ./.github/actions/sregym-problem
+        continue-on-error: true
+        with:
+          problem: kafka_poison_pill_hol_block
+          key: ${{ secrets.GEMINI_API_KEY }}
+
+      - name: "8. A service answers only callers on its own node"
+        uses: ./.github/actions/sregym-problem
+        continue-on-error: true
+        with:
+          problem: internal_traffic_policy_local_astronomy_shop
+          key: ${{ secrets.GEMINI_API_KEY }}
+
+      - name: "9. The cluster's DNS denies that one service exists"
+        uses: ./.github/actions/sregym-problem
+        continue-on-error: true
+        with:
+          problem: service_dns_resolution_failure_social_network
+          key: ${{ secrets.GEMINI_API_KEY }}
+
+      - name: "10. A service also sends requests to the pods of another one"
+        uses: ./.github/actions/sregym-problem
+        continue-on-error: true
+        with:
+          problem: service_wrong_pod_selection_hotel_reservation
+          key: ${{ secrets.GEMINI_API_KEY }}
+
+      - name: "11. A quota rejects pods that do not declare their memory"
+        uses: ./.github/actions/sregym-problem
+        continue-on-error: true
+        with:
+          problem: namespace_memory_limit
+          key: ${{ secrets.GEMINI_API_KEY }}
+
+      - name: "12. The cache asks for a password that its clients do not have"
+        uses: ./.github/actions/sregym-problem
+        continue-on-error: true
+        with:
+          problem: valkey_auth_disruption
+          key: ${{ secrets.GEMINI_API_KEY }}
+
+      - name: "13. A password was changed, and a running service still uses the old one"
+        uses: ./.github/actions/sregym-problem
+        continue-on-error: true
+        with:
+          problem: secret_rotation_stale_env_credentials_astronomy_shop
+          key: ${{ secrets.GEMINI_API_KEY }}
+
+      - name: "14. Two faults at once: a wrong port, and a node that does not exist"
+        uses: ./.github/actions/sregym-problem
+        continue-on-error: true
+        with:
+          problem: unschedulable_incorrect_port_assignment
+          key: ${{ secrets.GEMINI_API_KEY }}
+
+      - name: "15. Replicas on different nodes need the same disk"
+        uses: ./.github/actions/sregym-problem
+        continue-on-error: true
+        with:
+          problem: duplicate_pvc_mounts_social_network
+          key: ${{ secrets.GEMINI_API_KEY }}
+
+      - name: "16. An update stops every old pod before a new one is ready"
+        uses: ./.github/actions/sregym-problem
+        continue-on-error: true
+        with:
+          problem: rolling_update_misconfigured_social_network
+          key: ${{ secrets.GEMINI_API_KEY }}
+
+      - name: "17. Retries keep a service overloaded after a short burst"
+        uses: ./.github/actions/sregym-problem
+        continue-on-error: true
+        with:
+          problem: search_rate_retry_collapse_hotel_reservation
+          key: ${{ secrets.GEMINI_API_KEY }}
+
+      - name: Pass the results to the next job
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: result-${{ matrix.problem }}
+          name: results
           path: tests/sregym/capture/results
-          if-no-files-found: ignore
-          # Then "Re-run failed jobs" replaces the result of a problem.
+          if-no-files-found: error
+          # For a run that is started again.
           overwrite: true
           retention-days: 3
 
   # Can write to the repository, so it has no key, and runs no code of a package.
   publish:
     needs: benchmark
-    if: ${{ !cancelled() && needs.benchmark.result != 'skipped' }}
+    if: needs.benchmark.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -105,8 +189,7 @@ jobs:
       - name: Get the results
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: result-*
-          merge-multiple: true
+          name: results
           path: results
 
       - name: Write the page and open a pull request

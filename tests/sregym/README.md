@@ -41,6 +41,8 @@ To record:
 4. The last job opens a pull request with the recording and its grade. It does so without a grade when the second job fails.
 5. Approve the checks of that pull request, which GitHub holds back when a workflow opened it. Read the recording before you merge.
 
+The key may send 10 requests in a minute. The agent and its verifier share one limit of 9, and the judge starts when the last request of the agent is more than a minute old. If your key allows more, raise `LLM_REQUESTS_PER_MINUTE` in the workflow.
+
 In a public repository, the log, the stored artifact, and the branch are public before you review them. They hold names, addresses, and logs of the temporary cluster. `check_recording.py` stops the job when the recording holds a credential of the cluster or a private path, has no data from the cluster, ends with a failed model call, or has a diagnosis that does not name the cause. It finds the usual words and not their meaning, so read the diagnosis too.
 
 ## Record on your computer
@@ -59,7 +61,7 @@ In a recording, FreezeReplay replaces values that look like credentials with pla
 
 ## Grades
 
-SREGym has a judge: a second model that compares a diagnosis with the known cause, and answers nine questions about the place of the fault, its kind, and its scope. The score is about the share of questions with a yes, and 0.70 passes. The judge, its questions, and the known causes come from SREGym at the same fixed commit. The model is `gemini-3.8-flash`, which is stronger than `gemini-3.5-flash-lite`, the model of the agent in these recordings.
+SREGym has a judge: a separate model call that compares a diagnosis with the known cause, and answers nine questions about the place of the fault, its kind, and its scope. The score is about the share of questions with a yes, and 0.70 passes. The judge, its questions, and the known causes come from SREGym at the same fixed commit. The model is `gemini-3.5-flash-lite`, which the agent uses too, so the two can share a blind spot.
 
 A grade is saved in `grades/`, with the hash of the diagnosis that it belongs to. A low score stops nothing. Read it as a rough measure, because the judge can answer in another way the next time. When the judge fails, there is no grade, and not a score of 0. SREGym also grades repairs, which are not recorded here.
 
@@ -74,10 +76,12 @@ python -m tests.sregym.grade sregym-memory-quota
 SREGym Lite is a set of 17 problems in three applications, and SREGym has a public leaderboard for it. The workflow [`benchmark-sregym.yml`](../../.github/workflows/benchmark-sregym.yml) shows where this agent stands. It uses the environment `sregym-recording`, so it has the same setup and the same protection.
 
 1. Under **Actions**, open **Benchmark the agent on SREGym Lite**, run it on `main`, and approve the run once for all problems.
-2. Each problem gets a machine and a cluster of its own. The agent diagnoses the fault, and the judge of SREGym grades the diagnosis.
+2. The problems run one after another, each in a new cluster. The agent diagnoses the fault, and the judge of SREGym grades the diagnosis. All 17 take about three to four hours, because they share a key that may send [10 requests in a minute](#record-on-github).
 3. The last job writes [the page](../../benchmarks/sregym-lite/README.md), and opens a pull request with it.
 
-A problem without a result, for example because Gemini did not answer, is shown as that and does not count as a miss. **Re-run failed jobs** runs only those problems again, and opens a new pull request with all results. Close the older one.
+A problem without a result, for example because Gemini did not answer, is shown as that and does not count as a miss. After five hours, no new problem starts, because GitHub ends a job after six.
+
+A recording and a benchmark never run at the same time. The later one waits until the other is done, also while that one waits for an approval.
 
 The agent gets what SREGym tells every agent, and never the name of the problem. `leaderboard.json` holds the scores of the other agents and the day they were read. To run one problem on your computer, you need what a recording needs, and a machine with 8 processors and 16 GB of memory for the larger applications, as SREGym advises:
 

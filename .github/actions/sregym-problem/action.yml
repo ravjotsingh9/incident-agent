@@ -1,0 +1,54 @@
+name: One problem of the benchmark
+description: Makes a cluster with one fault of SREGym Lite, lets the agent diagnose it, and grades the diagnosis.
+
+inputs:
+  problem:
+    description: The name of the problem in SREGym
+    required: true
+  key:
+    description: The Gemini key. Only the two steps that call a model get it.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Create the cluster and the fault
+      shell: bash
+      env:
+        PROBLEM: ${{ inputs.problem }}
+      run: |
+        # GitHub ends a job after six hours, and would then drop every result.
+        if [ "$(date +%s)" -gt "$LAST_START" ]; then
+          echo "::warning::There was no time left for $PROBLEM."
+          exit 1
+        fi
+        python -m tests.sregym.benchmark start "$PROBLEM"
+
+    - name: Diagnose with live Gemini
+      shell: bash
+      env:
+        PROBLEM: ${{ inputs.problem }}
+        GEMINI_API_KEY: ${{ inputs.key }}
+        # The key allows 10 requests in a minute, for the agent, its verifier, and the judge together. One stays free,
+        # because requests do not all take the same time to arrive.
+        LLM_REQUESTS_PER_MINUTE: "9"
+      run: bash .github/scripts/with-key.sh tests/sregym/capture/results python -m tests.sregym.benchmark diagnose "$PROBLEM"
+
+    - name: Delete the cluster
+      # After a failure too, because the next problem needs the machine.
+      if: always()
+      shell: bash
+      run: python -m tests.sregym.cluster delete
+
+    - name: Wait until the requests of the agent are more than a minute old
+      # The judge uses the same key and the same model, and does not know how many requests the agent sent.
+      # The next agent needs no wait, because a new cluster takes minutes.
+      shell: bash
+      run: sleep 60
+
+    - name: Grade the diagnosis with live Gemini
+      shell: bash
+      env:
+        PROBLEM: ${{ inputs.problem }}
+        GEMINI_API_KEY: ${{ inputs.key }}
+      run: bash .github/scripts/with-key.sh tests/sregym/capture/results python -m tests.sregym.benchmark grade "$PROBLEM"

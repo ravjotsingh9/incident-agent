@@ -341,7 +341,7 @@ FreezeReplay SHALL be optional. Without it, a live run SHALL give the same diagn
 - AND the log says once that live runs are not recorded
 
 ### Requirement: Only the owner runs a live model on GitHub
-The GitHub workflows that record the agent and that benchmark it with a live model SHALL start only by hand, only for the owner of the repository, and only on the main branch. Neither SHALL start the other. Only the steps that run the agent and the steps that grade it SHALL get the API key. A job that has the key SHALL NOT be able to write to the repository.
+The GitHub workflows that record the agent and that benchmark it with a live model SHALL start only by hand, only for the owner of the repository, and only on the main branch. Neither SHALL start the other. Only the steps that run the agent and the steps that grade it SHALL get the API key. A job that has the key SHALL NOT be able to write to the repository. All of these steps together SHALL send at most 10 model requests in any minute, as long as the model answers.
 
 #### Scenario: Someone else starts the workflow
 - GIVEN a person with write access who is not the owner
