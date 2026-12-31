@@ -43,6 +43,10 @@ RIGHT = {
 SECRET = base64.b64encode(b"-----BEGIN KEY-----\nthe-secret-line-of-the-key\n-----END KEY-----\n").decode()
 KUBECONFIG = f"users: [{{name: admin, user: {{client-key-data: {SECRET}}}}}]"
 
+# FreezeReplay redacts the setting, as in a start line of MongoDB. The log is longer than one page of evidence.
+SETTING = '{"security":{"authorization":"enabled"}}'
+LOG = "\n".join([f"2026-12-31T02:00:00Z {SETTING}", *(f"2026-12-31T02:00:00Z step {a}{b} {'x' * 60}" for a in "abcdefgh" for b in "abcdefgh")])
+
 Command = Callable[[str, str], Path]
 
 
@@ -168,6 +172,8 @@ def pipeline(commands: Command, capture: Path, monkeypatch: pytest.MonkeyPatch) 
         "'get events'*": f"LAST SEEN  TYPE  REASON  OBJECT  MESSAGE\n1m  Warning  FailedCreate  replicaset/search-1  Error creating: {QUOTA_ERROR}",
         "*jsonpath*": QUOTA_ERROR,
         "*json*": '{"items": []}',
+        "'logs '*": LOG,
+        "'get pods '*": "NAME  READY  STATUS  RESTARTS\nmongodb-1-a  0/1  Running  0",
         "*deployments*": "NAME  READY\ndeployment.apps/search  0/1",
         "*": "",
     }
@@ -196,6 +202,8 @@ def test_a_run_is_recorded_frozen_and_saved(pipeline: Any, capture: Path, tmp_pa
     # The cluster is gone, and `record` already replayed the run without it.
     assert "delete cluster" in calls["kind"].read_text() and not (capture / "kubeconfig").exists()
     assert "key-for-the-stand-in" not in frozen.read_text(encoding="utf-8")
+    [log] = [call["result"]["text"] for call in recorded["tool_calls"] if call["name"] == "get_pod_logs"]
+    assert '"authorization":"<redacted:' in log and len(log) > 4000
 
 
 def test_a_replay_fails_after_a_change_of_the_agent(pipeline: Any, tmp_path: Path) -> None:

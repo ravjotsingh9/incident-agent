@@ -11,6 +11,7 @@ import argparse
 import os
 import sys
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Any, Iterator
 
 from incident_agent.api.investigation import KUBERNETES, InvestigationRuntime, live_capture_path, live_models, run_with_capture
@@ -19,6 +20,8 @@ from incident_agent.api.system import System
 from tests.sregym.cases import CASES
 from tests.sregym.cluster import CAPTURE, KUBECONFIG
 
+# The redaction rules of `freezereplay freeze`.
+POLICY = Path(__file__).resolve().parents[1] / "replay" / "freezereplay.yaml"
 SYSTEM = System(name="sregym", environment=KUBERNETES)
 # The same for a recording and its replay, because the limits and the names of the models decide what the agent does.
 SETTINGS = {
@@ -60,6 +63,11 @@ def investigate(task: dict[str, Any]) -> str:
 
 def record(task_id: str) -> int:
     """One live investigation of the temporary cluster, recorded in the same way as by the worker."""
+    try:
+        from freezereplay.redact import Redactor, load_rules
+    except ImportError:
+        print("FreezeReplay is not installed. Install requirements-recording.txt.", file=sys.stderr)
+        return 1
     if not KUBECONFIG.exists():
         print(f"There is no temporary cluster. Run `python -m tests.sregym.cluster start {task_id}` first.", file=sys.stderr)
         return 1
@@ -70,6 +78,10 @@ def record(task_id: str) -> int:
     path.unlink(missing_ok=True)
     with _only_these_settings():
         runtime = _runtime(task_id)
+        # The recording holds redacted results. The agent has to read the same ones now, because it tells the model how
+        # long a result is and cuts it into pages. A replay would otherwise send other lengths.
+        redactor = Redactor(load_rules(POLICY))
+        runtime.tool_runner = lambda call: redactor.value(runtime.tools.run(call))
         answer = run_with_capture(runtime.run, runtime.task, task_id)
     found = runtime.store.get_investigation(task_id) or {}
     print(f"status: {found.get('status')}, verdict: {found.get('verdict')}, model calls: {runtime.calls}, tokens: {runtime.tokens}")
@@ -77,7 +89,7 @@ def record(task_id: str) -> int:
     if runtime.failure or found.get("status") == "budget_stopped":
         return 1
     if not path.exists():
-        print("The run was not recorded. Install requirements-recording.txt.", file=sys.stderr)
+        print("The run was not recorded. The output above says why.", file=sys.stderr)
         return 1
     return 0
 

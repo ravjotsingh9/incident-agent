@@ -16,7 +16,7 @@ from pathlib import Path
 from incident_agent.api.investigation import missing_credentials
 from tests.conftest import ROOT
 from tests.sregym import cluster
-from tests.sregym.agent import SETTINGS
+from tests.sregym.agent import POLICY, SETTINGS
 from tests.sregym.cases import CASES
 from tests.sregym.check_recording import check
 
@@ -40,7 +40,7 @@ def record(task_id: str, out: Path = FOLDER / "frozen") -> Path:
     try:
         cluster.start(CASES[task_id])
         _python("tests.sregym.agent", task_id, key=True)
-        _python("freezereplay", "freeze", "--run", live, "--out", frozen, "--policy", ROOT / "tests" / "replay" / "freezereplay.yaml")
+        _python("freezereplay", "freeze", "--run", live, "--out", frozen, "--policy", POLICY)
         found = check(live, [frozen], cluster.KUBECONFIG)
         if found:
             raise cluster.ClusterError("the recording is refused: " + "; ".join(found))

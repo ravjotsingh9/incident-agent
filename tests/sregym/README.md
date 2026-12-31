@@ -45,6 +45,8 @@ python -m tests.sregym.record sregym-memory-quota
 
 This runs every step, deletes the cluster, and writes to `frozen/`. SREGym is downloaded at a fixed commit and never gets the key. The agent uses only the credentials of the temporary cluster, so it cannot read another cluster of yours.
 
+In a recording, FreezeReplay replaces values that look like credentials with placeholders. The agent reads the placeholders during the live run too, so that its replay sees the same text.
+
 ## When a replay fails
 
 A changed prompt, tool, limit, or default model of the agent changes its requests, and then the recording no longer matches. If you did not mean to change that, undo it. Otherwise record the case again.
