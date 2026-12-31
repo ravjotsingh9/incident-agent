@@ -48,7 +48,9 @@ def _run_problems(run: dict[str, Any]) -> Iterator[str]:
     case = CASES.get(run["task"]["id"])
     if case is None:
         yield "it belongs to no known case"
-    elif not case.accepts(run["final_answer"] or ""):
+    elif not (run["final_answer"] or "").strip():
+        yield "it has no diagnosis"
+    elif not case.accepts(run["final_answer"]):
         yield f"its diagnosis does not name {case.cause}"
 
 

@@ -9,19 +9,8 @@ import json
 import sys
 from pathlib import Path
 
-from kubernetes import config
-
-# SREGym loads a kubeconfig before it describes a problem. This one leads nowhere.
-NOWHERE = {
-    "clusters": [{"name": "none", "cluster": {"server": "http://127.0.0.1:1"}}],
-    "users": [{"name": "none", "user": {}}],
-    "contexts": [{"name": "none", "context": {"cluster": "none", "user": "none"}}],
-    "current-context": "none",
-}
-
 
 def main(problem: str, diagnosis: str, out: str) -> int:
-    config.load_kube_config = lambda *_, **__: config.load_kube_config_from_dict(NOWHERE)
     from sregym.conductor.problems.registry import ProblemRegistry
 
     oracle = ProblemRegistry().get_problem(problem)().diagnosis_oracle

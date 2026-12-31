@@ -8,6 +8,8 @@ pytest does not collect this file by itself. It downloads SREGym and its package
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -29,7 +31,7 @@ def sregym() -> None:
     grade.prepare()
 
 
-@pytest.mark.parametrize("name", CASES)
+@pytest.mark.parametrize("name", NAMED)
 def test_sregym_grades_a_diagnosis(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str) -> None:
     recording = tmp_path / "recording.json"
     with model_stand_in() as settings:
@@ -41,6 +43,37 @@ def test_sregym_grades_a_diagnosis(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
             assert (found["passed"], found["score"]) == (passed, float(passed)) and found["pass_mark"] == 0.7
             assert [len(part["questions"]) for part in found["parts"]] == [3, 3, 3]
             assert json.loads((tmp_path / "grade.json").read_text(encoding="utf-8")) == found
+
+
+@pytest.mark.parametrize("name", [name for name in CASES if name not in NAMED])
+def test_sregym_can_grade_every_case(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str) -> None:
+    recording = tmp_path / "recording.json"
+    recording.write_text(json.dumps({"task_id": name, "final_answer": "The network is slow."}), encoding="utf-8")
+    with model_stand_in() as settings:
+        for setting, value in settings.items():
+            monkeypatch.setenv(setting, value)
+        assert grade.grade(recording, tmp_path / "grade.json")["score"] == 0
+
+
+def test_the_cases_match_sregym(tmp_path: Path) -> None:
+    code = (
+        "import json, sys\n"
+        "from sregym.conductor.problem_sets import SREGYM_LITE_PROBLEMS as names\n"
+        "from sregym.conductor.problems.registry import ProblemRegistry\n"
+        "apps = {name: ProblemRegistry().get_problem(name)().app for name in names}\n"
+        "told = {name: [app.app_name, app.namespace, str(app.description)] for name, app in apps.items()}\n"
+        "open(sys.argv[1], 'w').write(json.dumps(told))\n"
+    )
+    out, python = tmp_path / "told.json", grade.SOURCE / ".venv" / "bin" / "python"
+    # It leads to no cluster.
+    env = {"PATH": os.environ["PATH"], "HOME": os.environ["HOME"], "KUBECONFIG": str(grade.nowhere(tmp_path))}
+    subprocess.run([python, "-c", code, out], cwd=grade.SOURCE, env=env, check=True)
+    told = json.loads(out.read_text(encoding="utf-8"))
+    assert {case.problem for case in CASES.values()} <= set(told)
+    for case in CASES.values():
+        app, namespace, description = told[case.problem]
+        assert case.namespace == namespace
+        assert case.task_id in NAMED or (app in case.alert and case.alert.endswith(description))
 
 
 def test_a_judge_that_does_not_answer_gives_no_grade(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

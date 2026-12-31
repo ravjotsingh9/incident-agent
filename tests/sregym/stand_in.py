@@ -53,7 +53,7 @@ def _calls(*calls: tuple[str, dict[str, Any]]) -> dict[str, Any]:
 
 def _checklist(prompt: str) -> str:
     """The judge's answers: yes to everything when the diagnosis names the part that SREGym broke, and else no."""
-    [component] = re.findall(r"^\[fault_spec\] component=[\w-]+/([\w-]+);", prompt, re.MULTILINE)
+    [component] = re.findall(r"^\[fault_spec\] component=(?:[^;\n]*/)?([^;\n]+);", prompt, re.MULTILINE)
     [diagnosis] = re.findall(r"^<agent_diagnosis-(\w+)>\n(.*)\n</agent_diagnosis-\1>$", prompt, re.MULTILINE)
     said = "Yes" if component in diagnosis[1] else "No"
     questions = dict.fromkeys(re.findall(r"^(D\d-Q\d): ", prompt, re.MULTILINE))
@@ -67,8 +67,10 @@ def answer(request: dict[str, Any]) -> dict[str, Any]:
         return {"role": "assistant", "content": _checklist(messages[1]["content"])}
     looked = any(message["role"] == "tool" for message in messages)
     if messages[0]["content"].startswith("You are the verifier."):
-        if not looked:
-            return _calls(*(("get_evidence", {"handle": handle}) for handle in json.loads(messages[1]["content"])["must_read"]))
+        # A diagnosis that names no evidence leaves nothing to read.
+        handles = json.loads(messages[1]["content"]).get("must_read")
+        if handles and not looked:
+            return _calls(*(("get_evidence", {"handle": handle}) for handle in handles))
         text = json.dumps({"reason": "Stand-in answer.", "failing": "yes", "starts_here": "yes", "explains": "yes"})
     elif not messages[0]["content"].startswith("You are the lead"):
         text = "Stand-in answer: the search pods are missing."

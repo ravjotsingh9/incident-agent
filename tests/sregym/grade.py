@@ -28,6 +28,16 @@ JUDGE_MODEL = "gemini-3.5-flash-lite"
 GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai/"
 # SREGym and its packages, at the commit that also made the incident.
 SOURCE = CAPTURE / "sregym"
+# SREGym looks for the namespace of a problem when it only describes it, and creates a missing one. With this kubeconfig
+# it reaches no cluster, and not the one that you use.
+NOWHERE = {
+    "apiVersion": "v1",
+    "kind": "Config",
+    "clusters": [{"name": "none", "cluster": {"server": "http://127.0.0.1:1"}}],
+    "users": [{"name": "none", "user": {}}],
+    "contexts": [{"name": "none", "context": {"cluster": "none", "user": "none"}}],
+    "current-context": "none",
+}
 
 
 class GradeError(Exception):
@@ -41,6 +51,13 @@ def fingerprint(diagnosis: str) -> str:
 
 def _environment() -> dict[str, str]:
     return {name: os.environ[name] for name in SREGYM_VARIABLES if name in os.environ}
+
+
+def nowhere(folder: Path) -> Path:
+    """Write the kubeconfig that reaches no cluster."""
+    path = folder / "kubeconfig"
+    path.write_text(json.dumps(NOWHERE), encoding="utf-8")
+    return path
 
 
 def prepare() -> None:
@@ -67,6 +84,7 @@ def grade(recording: Path, out: Path) -> dict[str, Any]:
     with tempfile.TemporaryDirectory() as folder:
         text, result = Path(folder) / "diagnosis.txt", Path(folder) / "grade.json"
         text.write_text(diagnosis, encoding="utf-8")
+        env["KUBECONFIG"] = str(nowhere(Path(folder)))
         # From standard input, because Python would look for modules next to the script first, and ours have common names.
         command = [str(SOURCE / ".venv" / "bin" / "python"), "-", case.problem, str(text), str(result)]
         script = (FOLDER / "judge.py").read_text(encoding="utf-8")

@@ -1,0 +1,6 @@
+schema_version: freezereplay.agent.v1
+task_id: sregym-node-local-service
+entry_point: ../agent.py
+callable: investigate
+frozen: ../frozen/sregym-node-local-service.json
+policy: ../../replay/freezereplay.yaml
