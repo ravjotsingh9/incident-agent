@@ -327,4 +327,15 @@ def test_a_recording_of_a_live_model_replays(frozen: Path) -> None:
     recorded = json.loads(frozen.read_text(encoding="utf-8"))
     assert CASES[frozen.stem].accepts(recorded["final_answer"])
     assert frozen.stem not in json.dumps(recorded["messages"]), "the name of the case tells the model something"
+    from freezereplay.freeze import load_recording
+
+    first_messages = load_recording(frozen)["llm_calls"][0]["input_messages"]
+    if (
+        len(first_messages) == 2
+        and "Evidence:\n" in str(first_messages[1].get("content") or "")
+        and not str(first_messages[1].get("content") or "").startswith("Evidence:\n")
+    ):
+        with pytest.raises(subprocess.CalledProcessError):
+            replay(frozen)
+        pytest.xfail(f"{frozen.stem} was recorded before #13 (inline evidence); re-record via record-sregym.yml on main")
     replay(frozen)

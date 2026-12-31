@@ -232,8 +232,12 @@ class InvestigationRuntime:
             findings = self._run_subagents(evidence)
         # Compaction restarts from the short opening, which holds no full results.
         opening = self._lead_opening(prompt, assessment, findings)
-        first = self._lead_opening(prompt, assessment, findings, evidence)
-        messages = [{"role": "system", "content": self.environment.lead_system}, {"role": "user", "content": first}]
+        first = self._lead_opening(prompt, assessment, findings, ask_lookups=bool(evidence))
+        messages = [
+            {"role": "system", "content": self.environment.lead_system},
+            _evidence_message(evidence),
+            {"role": "user", "content": first},
+        ]
         with self._phase("lead"):
             detail = self._lead(messages, opening, self.environment.lead_turns)
         self._progress(force=True)
@@ -271,8 +275,11 @@ class InvestigationRuntime:
 
     def _assess(self, prompt: str, evidence: str) -> str:
         deadline = self.budget.assess_deadline()
-        content = f"{prompt}\n\nEvidence:\n{evidence}"
-        messages = [{"role": "system", "content": ASSESS_SYSTEM}, {"role": "user", "content": content}]
+        messages = [
+            {"role": "system", "content": ASSESS_SYSTEM},
+            _evidence_message(evidence),
+            {"role": "user", "content": prompt},
+        ]
         try:
             text = usable_text(self._chat(messages, "assess", use_tools=False, deadline=deadline))
         except ModelDeadline as exc:
@@ -291,7 +298,8 @@ class InvestigationRuntime:
         conversations = [
             [
                 {"role": "system", "content": SUBAGENT_SYSTEM},
-                {"role": "user", "content": f"{statement}\n\nEvidence:\n{evidence}"},
+                _evidence_message(evidence),
+                {"role": "user", "content": statement},
             ]
             for statement in statements
         ]
@@ -389,11 +397,10 @@ class InvestigationRuntime:
             return f"nothing was found at fault, but a source did not answer: {', '.join(sorted(set(self.degraded)))}"
         return ""
 
-    def _lead_opening(self, prompt: str, assessment: str, findings: list[str], evidence: str = "") -> str:
+    def _lead_opening(self, prompt: str, assessment: str, findings: list[str], ask_lookups: bool = False) -> str:
         parts = [f"Alert: {prompt}", f"Initial assessment: {assessment or 'none'}"]
         parts.append("Subagent findings:\n" + ("\n".join(f"- {text}" for text in findings) or "- none"))
-        if evidence:
-            parts.append("Evidence:\n" + evidence)
+        if ask_lookups:
             parts.append("Request every further lookup you need now, in one turn. If this is enough, say so.")
         return "\n\n".join(parts)
 
@@ -665,6 +672,11 @@ def require_scripted_model(system: System) -> None:
             f"LIVE_INVESTIGATION is off, and {SETTING} names no scripted model for system {system.name}. "
             f"Set LIVE_INVESTIGATION=1, or a system with a scripted model."
         )
+
+
+def _evidence_message(evidence: str) -> dict[str, Any]:
+    """Shared survey evidence as its own user message so FreezeReplay deduplicates it."""
+    return {"role": "user", "content": f"Evidence:\n{evidence}"}
 
 
 def _object(detail: dict[str, Any]) -> str:

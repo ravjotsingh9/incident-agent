@@ -402,3 +402,20 @@ def test_a_lost_lease_stops_the_retries_of_a_request(monkeypatch: pytest.MonkeyP
     with pytest.raises(LeaseLost):
         ask(runtime_on(model, "inv-1", still_owned=still_owned), "question")
     assert len(sent) == 1
+
+
+def test_anthropic_joins_the_evidence_and_the_prompt_into_one_user_turn(monkeypatch: pytest.MonkeyPatch) -> None:
+    model, sent = adapter(monkeypatch, "anthropic", {"content": [{"type": "text", "text": "ok"}], "stop_reason": "end_turn", "usage": {"input_tokens": 1, "output_tokens": 1}})
+    model.chat([{"role": "system", "content": "rules"}, {"role": "user", "content": "Evidence:\nrows"}, {"role": "user", "content": "prompt"}])
+    assert sent[0]["payload"]["messages"] == [{"role": "user", "content": [{"type": "text", "text": "Evidence:\nrows"}, {"type": "text", "text": "prompt"}]}]
+
+
+@pytest.mark.parametrize("provider", ["openai", "gemini"])
+def test_openai_and_gemini_keep_consecutive_user_messages_in_order(monkeypatch: pytest.MonkeyPatch, provider: str) -> None:
+    model, sent = adapter(monkeypatch, provider, {"choices": [{"message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
+    model.chat([{"role": "system", "content": "rules"}, {"role": "user", "content": "Evidence:\nrows"}, {"role": "user", "content": "prompt"}])
+    assert sent[0]["payload"]["messages"] == [
+        {"role": "system", "content": "rules"},
+        {"role": "user", "content": "Evidence:\nrows"},
+        {"role": "user", "content": "prompt"},
+    ]
