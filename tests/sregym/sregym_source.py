@@ -17,8 +17,8 @@ from tests.sregym.cluster import SREGYM_VARIABLES, ClusterError, _run, download
 SCRIPT = Path(__file__).resolve().parent / "in_sregym.py"
 # SREGym and its packages, at the commit that also makes the incidents.
 SOURCE = cluster.CAPTURE / "sregym"
-# A stronger model than the one that writes the diagnosis, which is `gemini-3.5-flash-lite`.
-JUDGE_MODEL = "gemini-3.8-flash"
+# The model that the agent uses too, see `tests/sregym/agent.py`.
+JUDGE_MODEL = "gemini-3.5-flash-lite"
 GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai/"
 # SREGym looks for the namespace of a problem when it only describes it, and creates a missing one. With this kubeconfig
 # it reaches no cluster, and not the one that you use.

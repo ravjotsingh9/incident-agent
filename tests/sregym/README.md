@@ -59,7 +59,7 @@ In a recording, FreezeReplay replaces values that look like credentials with pla
 
 ## Grades
 
-SREGym has a judge: a second model that compares a diagnosis with the known cause, and answers nine questions about the place of the fault, its kind, and its scope. The score is about the share of questions with a yes, and 0.70 passes. The judge, its questions, and the known causes come from SREGym at the same fixed commit. The model is `gemini-3.8-flash`, which is stronger than `gemini-3.5-flash-lite`, the model of the agent in these recordings.
+SREGym has a judge: a separate model call that compares a diagnosis with the known cause, and answers nine questions about the place of the fault, its kind, and its scope. The score is about the share of questions with a yes, and 0.70 passes. The judge, its questions, and the known causes come from SREGym at the same fixed commit. The model is `gemini-3.5-flash-lite`, which the agent uses too, so the two can share a blind spot.
 
 A grade is saved in `grades/`, with the hash of the diagnosis that it belongs to. A low score stops nothing. Read it as a rough measure, because the judge can answer in another way the next time. When the judge fails, there is no grade, and not a score of 0. SREGym also grades repairs, which are not recorded here.
 
