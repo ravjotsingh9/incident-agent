@@ -12,6 +12,6 @@
     "@fission-ai/openspec": "2.4.2"
   },
   "overrides": {
-    "tar": "8.0.2"
+    "tar": "8.2.3"
   }
 }
