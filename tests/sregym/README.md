@@ -33,6 +33,8 @@ To record:
 4. The last job pushes the recording and its grade to a new branch, and links to it in the summary. It does so without a grade when the second job fails.
 5. Read the recording, and open a pull request.
 
+The key may send 10 requests in a minute. The agent and its verifier share one limit of 9, and the judge starts when the last request of the agent is more than a minute old. If your key allows more, raise `LLM_REQUESTS_PER_MINUTE` in the workflow.
+
 In a public repository, the log, the stored artifact, and the branch are public before you review them. They hold names, addresses, and logs of the temporary cluster. `check_recording.py` stops the job when the recording holds a credential of the cluster or a private path, has no data from the cluster, ends with a failed model call, or has a diagnosis that does not name the cause. It finds the usual words and not their meaning, so read the diagnosis too.
 
 ## Record on your computer
