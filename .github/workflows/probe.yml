@@ -1,0 +1,46 @@
+name: Probe all problems with a stand-in
+on:
+  push:
+    branches: [probe-sregym-lite]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        problem:
+          - cronjob_sidecar_blocks_completion_hotel_reservation
+          - edge_request_filter_cpu_saturation
+          - network_policy_block
+          - env_variable_shadowing_astronomy_shop
+          - mutating_webhook_resource_limits_social_network
+          - finalizer_deadlock_controller_hotel_reservation
+          - kafka_poison_pill_hol_block
+          - internal_traffic_policy_local_astronomy_shop
+          - service_dns_resolution_failure_social_network
+          - service_wrong_pod_selection_hotel_reservation
+          - namespace_memory_limit
+          - valkey_auth_disruption
+          - secret_rotation_stale_env_credentials_astronomy_shop
+          - unschedulable_incorrect_port_assignment
+          - duplicate_pvc_mounts_social_network
+          - rolling_update_misconfigured_social_network
+          - search_rate_retry_collapse_hotel_reservation
+    env:
+      BENCHMARK_PROBLEM: ${{ matrix.problem }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --uploaded-prior-to 2026-12-30T00:00:00Z -r requirements.txt pytest
+      - run: bash .github/scripts/prepare-sregym.sh
+      - run: df -h / | tail -1; free -h | head -2; nproc
+      - run: python -m pytest -q -s tests/sregym/on_cluster.py -k benchmark
+      - if: always()
+        run: free -h | head -2; df -h / | tail -1; cat tests/sregym/capture/results/*.json | head -c 4000
