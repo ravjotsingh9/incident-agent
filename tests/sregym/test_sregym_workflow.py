@@ -1,4 +1,4 @@
-"""Who can start a live recording, and which steps can read the API key."""
+"""Who can start a live run, and which steps can read the API key."""
 
 from __future__ import annotations
 
@@ -13,16 +13,28 @@ import yaml
 
 from tests.conftest import ROOT
 from tests.sregym.cases import CASES
+from tests.sregym.lite import BY_NAME
 
 # The jobs that can read the key, and the command that needs it.
 WITH_KEY = {"record": "tests.sregym.agent", "grade": 'tests.sregym.grade "$CASE"'}
 WORKFLOW = ROOT / ".github" / "workflows" / "record-sregym.yml"
+BENCHMARK = WORKFLOW.with_name("benchmark-sregym.yml")
+KEY = {"GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}"}
+
+
+def load(path: Path) -> dict[Any, Any]:
+    # BaseLoader keeps the key `on` as text.
+    return yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
 
 
 @pytest.fixture
 def workflow() -> dict[Any, Any]:
-    # BaseLoader keeps the key `on` as text.
-    return yaml.load(WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+    return load(WORKFLOW)
+
+
+@pytest.fixture
+def benchmark() -> dict[Any, Any]:
+    return load(BENCHMARK)
 
 
 def index(steps: list[dict[str, Any]], text: str) -> int:
@@ -58,7 +70,7 @@ def test_a_recording_is_published_with_or_without_a_grade(workflow: dict[Any, An
     assert publish["if"] == "${{ !cancelled() && needs.record.result == 'success' }}"
     names = [step["name"] for step in publish["steps"]]
     # The old grade belongs to another diagnosis.
-    assert names.index("Delete an older grade") < names.index("Get the grade") < names.index("Push the recording to a new branch")
+    assert names.index("Delete an older grade") < names.index("Get the grade") < names.index("Open a pull request")
     assert publish["steps"][names.index("Get the grade")]["if"] == "needs.grade.result == 'success'"
 
 
@@ -73,7 +85,7 @@ def test_only_one_step_of_a_job_can_read_the_key(workflow: dict[Any, Any]) -> No
 
 def test_a_job_with_the_key_cannot_write_to_the_repository(workflow: dict[Any, Any]) -> None:
     assert workflow["permissions"] == {"contents": "read"}
-    assert workflow["jobs"]["publish"]["permissions"] == {"contents": "write"}
+    assert workflow["jobs"]["publish"]["permissions"] == {"contents": "write", "pull-requests": "write"}
     for job in WITH_KEY:
         assert "permissions" not in workflow["jobs"][job]
         assert workflow["jobs"][job]["steps"][0]["with"]["persist-credentials"] == "false"
@@ -92,6 +104,39 @@ def test_the_jobs_install_no_new_package_versions(workflow: dict[Any, Any]) -> N
     scripts.append((ROOT / ".github" / "scripts" / "prepare-sregym.sh").read_text(encoding="utf-8"))
     installs = [line for script in scripts for line in script.splitlines() if "pip install" in line]
     assert len(installs) == 3 and all("--uploaded-prior-to 20" in line for line in installs)
+
+
+def test_the_benchmark_has_the_protection_of_a_recording(workflow: dict[Any, Any], benchmark: dict[Any, Any]) -> None:
+    assert benchmark["on"] == {"workflow_dispatch": ""}, "it starts only by hand"
+    run, publish = benchmark["jobs"]["benchmark"], benchmark["jobs"]["publish"]
+    assert run["if"] == workflow["jobs"]["record"]["if"] and run["environment"] == "sregym-recording"
+    assert benchmark["permissions"] == {"contents": "read"} and "permissions" not in run
+    assert run["steps"][0]["with"]["persist-credentials"] == "false"
+    # The two steps that call a model get the key, and nothing else does.
+    with_key = [step for step in run["steps"] if "GEMINI_API_KEY" in yaml.dump(step)]
+    assert [step["run"].split("benchmark ")[-1] for step in with_key] == ['diagnose "$PROBLEM"', 'grade "$PROBLEM"']
+    assert all(step["env"] == KEY and step["run"].startswith("bash .github/scripts/with-key.sh tests/sregym/capture/results ") for step in with_key)
+    assert len(re.findall(r"\bsecrets\b", yaml.dump(benchmark))) == 2
+    assert publish["permissions"] == {"contents": "write", "pull-requests": "write"} and "environment" not in publish
+    assert not [step for step in publish["steps"] if "pip install" in step.get("run", "")]
+    steps = [step.get("run", "") for job in (run, publish) for step in job["steps"]]
+    assert not [text for text in steps if "${{" in text]
+    assert all("--uploaded-prior-to 20" in text for text in steps if "pip install" in text)
+
+
+def test_the_benchmark_runs_every_problem_after_one_approval(benchmark: dict[Any, Any]) -> None:
+    strategy = benchmark["jobs"]["benchmark"]["strategy"]
+    # With `max-parallel`, the later problems would each wait for an approval of their own.
+    assert strategy == {"fail-fast": "false", "matrix": {"problem": list(BY_NAME)}}
+    # A problem that fails does not hide the results of the others, and a run that was refused publishes nothing.
+    assert benchmark["jobs"]["publish"]["if"] == "${{ !cancelled() && needs.benchmark.result != 'skipped' }}"
+
+
+def test_the_two_flows_are_separate(workflow: dict[Any, Any], benchmark: dict[Any, Any]) -> None:
+    recording, measuring = yaml.dump(workflow), yaml.dump(benchmark)
+    assert "tests.sregym.benchmark" not in recording and "tests.sregym.report" not in recording
+    assert "freezereplay" not in measuring and "tests.sregym.agent" not in measuring and "frozen" not in measuring
+    assert workflow["concurrency"] != benchmark["concurrency"]
 
 
 @pytest.mark.parametrize(

@@ -67,8 +67,10 @@ def answer(request: dict[str, Any]) -> dict[str, Any]:
         return {"role": "assistant", "content": _checklist(messages[1]["content"])}
     looked = any(message["role"] == "tool" for message in messages)
     if messages[0]["content"].startswith("You are the verifier."):
-        if not looked:
-            return _calls(*(("get_evidence", {"handle": handle}) for handle in json.loads(messages[1]["content"])["must_read"]))
+        # A diagnosis that names no evidence leaves nothing to read.
+        handles = json.loads(messages[1]["content"]).get("must_read")
+        if handles and not looked:
+            return _calls(*(("get_evidence", {"handle": handle}) for handle in handles))
         text = json.dumps({"reason": "Stand-in answer.", "failing": "yes", "starts_here": "yes", "explains": "yes"})
     elif not messages[0]["content"].startswith("You are the lead"):
         text = "Stand-in answer: the search pods are missing."

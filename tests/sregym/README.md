@@ -1,6 +1,13 @@
-# Recordings on SREGym
+# The agent on SREGym
 
-This pipeline records the agent on a real incident. [SREGym](https://github.com/SREGym/SREGym) (MIT license) creates a temporary Kubernetes cluster and puts a fault into its hotel reservation application. The agent investigates it with a live model, [FreezeReplay](https://github.com/ravjotsingh9/FreezeReplay) freezes the run, and the frozen run is saved in `frozen/`. From then on, the tests replay it without a model, a key, or a cluster, and fail when the agent does something else.
+Two separate pipelines run the agent on real incidents. Each one starts only by hand, and neither starts the other:
+
+- **[Record](#record-on-github)** makes one incident, saves the run for the tests, and grades its diagnosis.
+- **[Benchmark](#benchmark)** runs the 17 problems of SREGym Lite, and writes [the page that shows where the agent stands](../../benchmarks/sregym-lite/README.md). It saves no recording.
+
+## Recordings
+
+The first pipeline records the agent on a real incident. [SREGym](https://github.com/SREGym/SREGym) (MIT license) creates a temporary Kubernetes cluster and puts a fault into its hotel reservation application. The agent investigates it with a live model, [FreezeReplay](https://github.com/ravjotsingh9/FreezeReplay) freezes the run, and the frozen run is saved in `frozen/`. From then on, the tests replay it without a model, a key, or a cluster, and fail when the agent does something else.
 
 It follows the HolmesGPT example of FreezeReplay, with this agent in place of HolmesGPT.
 
@@ -22,6 +29,7 @@ One-time setup, in the settings of the repository:
 2. Turn on **Required reviewers**, and add only the owner. Leave **Prevent self-review** off.
 3. Under **Deployment branches and tags**, choose **Selected branches and tags**, and add `main`.
 4. Add the environment secret `GEMINI_API_KEY`. Do not add it as a repository secret, which any workflow could read.
+5. Under **Actions**, **General**, turn on **Allow GitHub Actions to create and approve pull requests**. Without it, a run still pushes its branch, and its summary links to the page where you open the pull request yourself.
 
 Do this before the first run. GitHub creates a missing environment by itself, without any protection.
 
@@ -30,8 +38,8 @@ To record:
 1. Under **Actions**, open **Record the agent on SREGym**, choose a case, run it on `main`, and approve the run.
 2. The first job makes the incident, runs the agent, freezes and checks the run, deletes the cluster, and replays the recording without the key.
 3. The second job [grades](#grades) the diagnosis. It uses the key too, so it waits for a second approval. Give it within three days, because GitHub then deletes the recording that the jobs share. To go on without a grade, reject it.
-4. The last job pushes the recording and its grade to a new branch, and links to it in the summary. It does so without a grade when the second job fails.
-5. Read the recording, and open a pull request.
+4. The last job opens a pull request with the recording and its grade. It does so without a grade when the second job fails.
+5. Approve the checks of that pull request, which GitHub holds back when a workflow opened it. Read the recording before you merge.
 
 In a public repository, the log, the stored artifact, and the branch are public before you review them. They hold names, addresses, and logs of the temporary cluster. `check_recording.py` stops the job when the recording holds a credential of the cluster or a private path, has no data from the cluster, ends with a failed model call, or has a diagnosis that does not name the cause. It finds the usual words and not their meaning, so read the diagnosis too.
 
@@ -59,6 +67,25 @@ To grade a recording in `frozen/` on your computer, you need Git, uv, and a key,
 
 ```bash
 python -m tests.sregym.grade sregym-memory-quota
+```
+
+## Benchmark
+
+SREGym Lite is a set of 17 problems in three applications, and SREGym has a public leaderboard for it. The workflow [`benchmark-sregym.yml`](../../.github/workflows/benchmark-sregym.yml) shows where this agent stands. It uses the environment `sregym-recording`, so it has the same setup and the same protection.
+
+1. Under **Actions**, open **Benchmark the agent on SREGym Lite**, run it on `main`, and approve the run once for all problems.
+2. Each problem gets a machine and a cluster of its own. The agent diagnoses the fault, and the judge of SREGym grades the diagnosis.
+3. The last job writes [the page](../../benchmarks/sregym-lite/README.md), and opens a pull request with it.
+
+A problem without a result, for example because Gemini did not answer, is shown as that and does not count as a miss. **Re-run failed jobs** runs only those problems again, and opens a new pull request with all results. Close the older one.
+
+The agent gets what SREGym tells every agent, and never the name of the problem. `leaderboard.json` holds the scores of the other agents and the day they were read. To run one problem on your computer, you need what a recording needs, and a machine with 8 processors and 16 GB of memory for the larger applications, as SREGym advises:
+
+```bash
+python -m tests.sregym.benchmark start namespace_memory_limit
+python -m tests.sregym.benchmark diagnose namespace_memory_limit
+python -m tests.sregym.benchmark grade namespace_memory_limit
+python -m tests.sregym.cluster delete
 ```
 
 ## When a replay fails

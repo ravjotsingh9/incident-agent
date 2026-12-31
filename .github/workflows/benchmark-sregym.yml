@@ -1,0 +1,126 @@
+name: Benchmark the agent on SREGym Lite
+
+# Runs the agent with live Gemini on every problem of SREGym Lite, grades each diagnosis, and opens a pull request with the
+# page that shows the result. It records nothing: record-sregym.yml does that, and neither starts the other.
+# The key has the same protection as there: a manual start, the owner's approval, and only `main`.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: benchmark-sregym
+
+jobs:
+  benchmark:
+    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main'
+    environment: sregym-recording
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      # One problem that fails must not stop the others.
+      fail-fast: false
+      # No `max-parallel`, because then one approval covers every problem.
+      matrix:
+        problem:
+          - cronjob_sidecar_blocks_completion_hotel_reservation
+          - edge_request_filter_cpu_saturation
+          - network_policy_block
+          - env_variable_shadowing_astronomy_shop
+          - mutating_webhook_resource_limits_social_network
+          - finalizer_deadlock_controller_hotel_reservation
+          - kafka_poison_pill_hol_block
+          - internal_traffic_policy_local_astronomy_shop
+          - service_dns_resolution_failure_social_network
+          - service_wrong_pod_selection_hotel_reservation
+          - namespace_memory_limit
+          - valkey_auth_disruption
+          - secret_rotation_stale_env_credentials_astronomy_shop
+          - unschedulable_incorrect_port_assignment
+          - duplicate_pvc_mounts_social_network
+          - rolling_update_misconfigured_social_network
+          - search_rate_retry_collapse_hotel_reservation
+    env:
+      PROBLEM: ${{ matrix.problem }}
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the agent
+        # Takes no package version that is newer than this date, so a new release cannot reach the key unseen.
+        # pytest is for the helpers that the checks import.
+        run: python -m pip install --uploaded-prior-to 2026-12-30T00:00:00Z -r requirements.txt pytest
+
+      - name: Prepare the machine for SREGym
+        run: bash .github/scripts/prepare-sregym.sh
+
+      - name: Create the cluster and the fault
+        run: python -m tests.sregym.benchmark start "$PROBLEM"
+
+      - name: Diagnose with live Gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: bash .github/scripts/with-key.sh tests/sregym/capture/results python -m tests.sregym.benchmark diagnose "$PROBLEM"
+
+      - name: Delete the cluster
+        run: python -m tests.sregym.cluster delete
+
+      - name: Grade the diagnosis with live Gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: bash .github/scripts/with-key.sh tests/sregym/capture/results python -m tests.sregym.benchmark grade "$PROBLEM"
+
+      - name: Pass the result to the next job
+        # Without a grade too, so that the page can say why there is none.
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: result-${{ matrix.problem }}
+          path: tests/sregym/capture/results
+          if-no-files-found: ignore
+          # Then "Re-run failed jobs" replaces the result of a problem.
+          overwrite: true
+          retention-days: 3
+
+  # Can write to the repository, so it has no key, and runs no code of a package.
+  publish:
+    needs: benchmark
+    if: ${{ !cancelled() && needs.benchmark.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Get the results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: result-*
+          merge-multiple: true
+          path: results
+
+      - name: Write the page and open a pull request
+        env:
+          BRANCH: sregym-benchmark-${{ github.run_id }}-${{ github.run_attempt }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m tests.sregym.report --add results --run "$RUN" --commit "$GITHUB_SHA" > "$RUNNER_TEMP/result.txt"
+          {
+            cat "$RUNNER_TEMP/result.txt"
+            echo
+            echo "[See the page]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$BRANCH/benchmarks/sregym-lite/README.md), made by [this run]($RUN)."
+            echo
+            echo "Read what the agent said before you merge it. A model wrote it."
+          } > "$RUNNER_TEMP/body.md"
+          bash .github/scripts/open-pr.sh "$BRANCH" benchmarks/sregym-lite "Benchmark the agent on SREGym Lite" "$RUNNER_TEMP/body.md"
