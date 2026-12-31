@@ -29,7 +29,7 @@ python -m pip install -r requirements-recording.txt
 Another project installs a release by its Git tag, which is `v` and the version in `pyproject.toml`:
 
 ```bash
-python -m pip install "incident-investigation-agent[postgres] @ git+https://github.com/ravjotsingh9/incident-agent.git@v0.4.0"
+python -m pip install "incident-investigation-agent[postgres] @ git+https://github.com/ravjotsingh9/incident-agent.git@v0.5.0"
 ```
 
 For a build without a tag, make a wheel:

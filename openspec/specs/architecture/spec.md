@@ -272,13 +272,31 @@ A system with playbooks for a cluster SHALL name the one namespace that they are
 - THEN its namespace is empty and no playbook is selected
 
 ### Requirement: Kubernetes tools only read the cluster
-Kubernetes tools SHALL use `kubectl` with the verbs `get`, `describe`, and `logs`. They SHALL run without a shell. Only `check_cache_login` SHALL open a connection, with `kubectl port-forward`, once in an investigation, and SHALL send one `PING` and no password. Secret values SHALL be shown as fingerprints.
+Kubernetes tools SHALL use `kubectl` with the verbs `get`, `describe`, and `logs`. They SHALL run without a shell. They SHALL open no connection to an application. Secret values SHALL be shown as fingerprints.
 
 #### Scenario: Change command is refused
 - GIVEN a model that asks for a tool such as `delete_resource`
 - WHEN the runtime handles the request
 - THEN the request is refused
 - AND no cluster command runs
+
+### Requirement: A cluster investigation assumes no product and no distribution
+The lookups before the first model call SHALL depend on what the cluster shows, and not on the name of a product or of a component of one distribution. When a server refuses a login, the credentials of the namespace SHALL be compared as fingerprints. When the name service fails, or denies a service that exists, it SHALL be found by its port. A tool SHALL report what it read, and SHALL NOT say which object is at fault.
+
+#### Scenario: Any server refuses a login
+- GIVEN a log line about a refused login from a database, a queue, or a cache
+- WHEN the namespace is surveyed
+- THEN the result shows which workloads hold the same credential, and no value
+
+#### Scenario: The name service has another name
+- GIVEN a cluster whose name service is not in `kube-system`
+- WHEN the name of an existing service cannot be resolved
+- THEN the settings of that name service are read
+
+#### Scenario: A healthy pod with the container of a service mesh
+- GIVEN a ready pod with one container that its workload does not define
+- WHEN the pods are compared with their definitions
+- THEN that container is no finding
 
 ### Requirement: Kubernetes tools hide named credentials
 In every Kubernetes tool, a value SHALL be hidden when the name of its entry, its ConfigMap key, or its line in the text of a ConfigMap looks like a credential. In doubt, the tool SHALL hide more than the value. Equal values SHALL have equal fingerprints within one run. Logs and events are not cleaned, and `docs/security.md` SHALL say so.

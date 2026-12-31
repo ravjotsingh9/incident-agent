@@ -12,7 +12,6 @@ import pytest
 from incident_agent.storage.store import MemoryStore
 from incident_agent.tools import registry
 from incident_agent.tools.base import Tool, ToolError, Toolset, tool_schema
-from incident_agent.tools.kubernetes.cache_probe import CACHE_REPLY_LIMIT
 from incident_agent.tools.kubernetes.toolset import ClusterAccess
 from incident_agent.tools.registry import RunTools, problems
 from incident_agent.tools.text import STORED_LIMIT
@@ -40,7 +39,8 @@ EXAMPLES: dict[str, dict[str, dict[str, Any]]] = {
         "get_events": {"namespace": "shop"},
         "list_recent_changes": {"namespace": "shop"},
         "check_pods": {"namespace": "shop"},
-        "check_cache_login": {"pod": "cache", "namespace": "shop"},
+        "check_credentials": {"namespace": "shop"},
+        "find_name_servers": {},
         "get_pod_logs": {"pod": "web", "namespace": "shop"},
     },
     "telemetry-mcp": {
@@ -63,7 +63,7 @@ def connections(toolset: str, answer: Any) -> dict[str, Any]:
         return subprocess.CompletedProcess(arguments, 0, answer(), "")
 
     made = {
-        "kubernetes": ClusterAccess(command, lambda pod, namespace: answer()[:CACHE_REPLY_LIMIT]),
+        "kubernetes": ClusterAccess(command),
         "telemetry-mcp": sample_profile(lambda server, name, arguments: answer()),
     }
     return {toolset: made[toolset]} if toolset in made else {}

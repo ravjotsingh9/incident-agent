@@ -82,7 +82,10 @@ TELEMETRY = TelemetryProfile(
         "get_traces": ("jaeger", "traces"),
         "get_service_dependencies": ("jaeger", "dependencies"),
     },
+    # How your server begins an error, what it calls the number of minutes to look back, and where it answers.
     error=re.compile("Error"),
+    minutes_argument="minutes",
+    path="/{server}/sse",
 )
 
 SYSTEM = System(

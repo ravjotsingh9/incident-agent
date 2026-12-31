@@ -2,8 +2,11 @@
 
 Changes that a user notices, newest first. Versions before 1.0 can change behavior and settings, also in a minor version.
 
-## Unreleased
+## 0.5.0
 
+- **Cluster tools:** `check_cache_login` is gone, and no tool connects to an application now. Remove `create` for `pods/portforward` from the role of the worker. `check_credentials` compares the credentials of clients and servers of any kind, and `find_name_servers` finds the DNS of any distribution.
+- **Changed pods:** the added container of a service mesh in a healthy pod is no finding, and the agent treats a changed pod as a lead and not as the fault.
+- **Telemetry profile:** `path` and `minutes_argument` have no default now. To keep the old behavior, set `path="/{server}/sse"`, `minutes_argument="last_n_minutes"`, and `refused="Query failed:"`.
 - **Recording:** `requirements-recording.txt` installs a newer FreezeReplay, which stores each message of a frozen run once. Older recordings still replay.
 - **Recording on a cluster:** a pipeline records the agent on incidents that SREGym makes in a temporary Kubernetes cluster. You choose one of the problems of SREGym Lite.
 - **Models:** a request can take 180 seconds and not 45, because a model that thinks can need longer.

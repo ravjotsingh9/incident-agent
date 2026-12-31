@@ -48,6 +48,10 @@ _REFERENCE = re.compile(r"<set to the key '[^']*' (?:in secret|of config map) '[
 _SEARCHED_LENGTH = 8
 
 
+def looks_like_credential(name: str) -> bool:
+    return _NAMED.search(name) is not None
+
+
 class Hider:
     """Hides the values of one run. Equal values get equal fingerprints."""
 

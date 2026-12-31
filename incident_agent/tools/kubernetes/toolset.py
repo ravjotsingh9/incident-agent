@@ -1,8 +1,7 @@
 """Read-only tools for one Kubernetes cluster.
 
 A cluster command is a fixed argument list whose verb is get, describe, or logs. No shell runs,
-and no value can become a flag. One tool goes further: check_cache_login opens one connection to
-one cache in an investigation and sends a fixed PING, which changes nothing.
+and no value can become a flag. No tool connects to an application.
 """
 
 from __future__ import annotations
@@ -11,13 +10,12 @@ import json
 import re
 import shutil
 import subprocess
-import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable
 
 from incident_agent.tools.base import ToolContext, ToolError, Toolset, degraded, reader_tools, tool_schema
-from incident_agent.tools.kubernetes.cache_probe import CACHE_DEFINED, CACHE_REPLIES, Ping, ping_cache
+from incident_agent.tools.kubernetes.credentials import CREDENTIAL_KINDS, credentials
 from incident_agent.tools.kubernetes.private import Hider, as_description, can_describe
 from incident_agent.tools.text import as_text, log_lines, newest_first, read_time
 
@@ -37,15 +35,15 @@ COMPARED_FIELDS = ("image", "command", "args", "env", "envFrom", "resources")
 POD_FINDINGS = {
     "containers": "The state of each container of a pod that is not fully ready or that has restarted.",
     "differs_from_template": "The pod is not what its workload defines. Something changed it when it was created, such as an "
-    "admission webhook or a LimitRange.",
+    "admission webhook, an autoscaler, or a LimitRange. That is often intended, so it is a fault only when the change causes the failure.",
+    "added_containers": "Containers of a pod with a problem that its workload does not define, such as the sidecar of a service mesh.",
     "last_rollouts": "What the newest version of a workload changed against the version before it. Everything else in that "
     "workload stayed the same. \"Before\" or \"after\" is null for a part that exists only in the other version.",
     "older_than": "The container read this object into its environment when it started. The object was edited later, and the "
     "container does not see the edit.",
 }
 
-_PASSWORD_SETTING = re.compile(r"pass|auth|acl|secret|\.conf\b", re.IGNORECASE)
-
+DNS_PORT = 53
 MAX_ROLLOUTS = 10
 MAX_ROLLOUT_CHANGES = 12
 ROLLOUT_VALUE_LIMIT = 400
@@ -73,7 +71,8 @@ CLUSTER_PARAMETERS: dict[str, dict[str, Any]] = {
     ),
     "list_recent_changes": tool_schema(["namespace"], namespace=_TEXT),
     "check_pods": tool_schema(["namespace"], namespace=_TEXT),
-    "check_cache_login": tool_schema(["pod", "namespace"], pod={**_TEXT, "description": "The pod of the cache."}, namespace=_TEXT),
+    "check_credentials": tool_schema(["namespace"], namespace=_TEXT),
+    "find_name_servers": tool_schema([]),
     "get_pod_logs": tool_schema(
         ["pod", "namespace"],
         pod=_TEXT,
@@ -90,8 +89,9 @@ CLUSTER_DESCRIPTIONS = {
     "list_recent_changes": "List the objects of one namespace that were created or edited last, newest first, and what uses a changed ConfigMap or Secret.",
     "check_pods": "Show what the last rollout of each workload in one namespace changed. Compare the pods with the workloads that define "
     "them, and with the ConfigMaps and Secrets they read at their start. Shows the state of each container that is not ready.",
-    "check_cache_login": "Ask one Redis or Valkey pod whether it demands a password, with one PING that changes nothing. "
-    "Works once in an investigation, so use it on the cache that a client cannot use.",
+    "check_credentials": "Show which workloads of one namespace get the same credential and which get another one, as fingerprints. "
+    "Use it when a client cannot log in to a server.",
+    "find_name_servers": "Find the services that answer DNS in the cluster, oldest first. Use it when names of services cannot be resolved.",
     "get_pod_logs": f"Read the last {LOG_LINES} log lines of one pod, newest first. A repeated line is shown once with its count.",
 }
 CLUSTER_SOURCES = {
@@ -101,7 +101,8 @@ CLUSTER_SOURCES = {
     "get_events": "kubernetes",
     "list_recent_changes": "kubernetes",
     "check_pods": "kubernetes",
-    "check_cache_login": "kubernetes",
+    "check_credentials": "kubernetes",
+    "find_name_servers": "kubernetes",
     "get_pod_logs": "kubernetes",
 }
 
@@ -127,16 +128,11 @@ class ClusterAccess:
     """How the tools reach the cluster. The default is the `kubectl` and the access of this process."""
 
     command: Command = run_kubectl
-    ping: Ping = ping_cache
 
 
 class ClusterReader:
     def __init__(self, context: ToolContext) -> None:
-        access = context.connection or ClusterAccess()
-        self.command = access.command
-        self.ping = access.ping
-        # Taken by the first connection and never released.
-        self._one_connection = threading.Lock()
+        self.command = (context.connection or ClusterAccess()).command
         self._hider = Hider()
 
     def list_resources(self, kinds: str, namespace: str = "", selector: str = "") -> dict[str, Any]:
@@ -179,31 +175,15 @@ class ClusterReader:
         arguments = ["get", POD_SOURCES, *_scope(namespace, one=True), "--output=json", "--show-managed-fields"]
         return self._kubectl(arguments, lambda text: {"read_at": read_time(), **_pod_findings(self._read(text))})
 
-    def check_cache_login(self, pod: str, namespace: str) -> dict[str, Any]:
-        pod, namespace = _checked(_NAME, pod, "pod name"), _checked(_NAME, namespace, "namespace")
-        if not self._one_connection.acquire(blocking=False):
-            return {"source": "kubernetes", "error": "The one connection of this investigation is used. Read its result in the evidence."}
-        try:
-            reply = self.ping(pod, namespace)
-        except Exception as exc:  # noqa: BLE001 - an outage is a result the model must see
-            return _failure(f"cannot connect: {type(exc).__name__}: {exc}")
-        result = {"source": "kubernetes", "read_at": read_time(), "pod": pod, "sent": "PING without a password", "reply": reply or "no reply"}
-        for start, (demanded, meaning) in CACHE_REPLIES.items():
-            if reply.startswith(start):
-                result = {**result, "password_demanded": demanded, "meaning": meaning}
-        defined = self._defines_password(pod, namespace) if result.get("password_demanded") else None
-        return result if defined is None else {**result, "definition_can_set_password": defined, "which_side": CACHE_DEFINED[defined]}
+    def check_credentials(self, namespace: str) -> dict[str, Any]:
+        arguments = ["get", CREDENTIAL_KINDS, *_scope(namespace, one=True), "--output=json"]
+        return self._kubectl(
+            arguments, lambda text: {"read_at": read_time(), **credentials(self._read(text).get("items") or [], self._hider.fingerprint)}
+        )
 
-    def _defines_password(self, pod: str, namespace: str) -> bool | None:
-        """Whether the pod has a setting or a mounted file that can hold a password. None when it cannot be read."""
-        try:
-            spec = json.loads(self.command(["get", "pod", pod, f"--namespace={namespace}", "--output=json"]).stdout)["spec"]
-        except Exception:  # noqa: BLE001 - the reply of the cache is worth more than this comparison
-            return None
-        settings = [[each.get(field) for field in ("command", "args", "env")] for each in spec.get("containers") or []]
-        files = any(set(volume) & {"configMap", "secret"} for volume in spec.get("volumes") or [])
-        whole = any(each.get("envFrom") for each in spec.get("containers") or [])
-        return files or whole or _PASSWORD_SETTING.search(json.dumps(settings)) is not None
+    def find_name_servers(self) -> dict[str, Any]:
+        """Distributions give the name service different names, so its port decides."""
+        return self._kubectl(["get", "services", "--all-namespaces", "--output=json"], lambda text: _name_servers(json.loads(text)))
 
     def get_pod_logs(self, pod: str, namespace: str, container: str = "", previous: bool = False) -> dict[str, Any]:
         arguments = ["logs", _checked(_NAME, pod, "pod name"), *_scope(namespace, one=True), f"--tail={LOG_LINES}", "--timestamps"]
@@ -373,9 +353,12 @@ def _pod_finding(pod: dict[str, Any], objects: dict[tuple[Any, Any], dict[str, A
             for name in containers if name in defined for field in COMPARED_FIELDS
             if _with_defaults(field, containers[name].get(field)) != _with_defaults(field, defined[name].get(field))
         ]
-        differences += [{"container": name, "field": "container", "pod": "present", "template": "absent"} for name in containers if name not in defined]
         if differences:
             row["differs_from_template"] = differences
+        # A service mesh adds a container to every pod, so this alone is no finding.
+        added = [name for name in containers if name not in defined]
+        if added and len(row) > 2:
+            row["added_containers"] = added
     older = []
     for each in states:
         started = str(((each.get("state") or {}).get("running") or {}).get("startedAt") or "")
@@ -387,6 +370,19 @@ def _pod_finding(pod: dict[str, Any], objects: dict[tuple[Any, Any], dict[str, A
     if older:
         row["older_than"] = older
     return row
+
+
+def _name_servers(listed: dict[str, Any]) -> dict[str, Any]:
+    found = []
+    for item in listed.get("items") or []:
+        metadata, spec = item.get("metadata") or {}, item.get("spec") or {}
+        if any(port.get("port") == DNS_PORT and port.get("protocol") == "UDP" for port in spec.get("ports") or []):
+            selector = ",".join(f"{key}={value}" for key, value in (spec.get("selector") or {}).items())
+            row = {"namespace": metadata.get("namespace"), "service": metadata.get("name"), "address": spec.get("clusterIP"), "selector": selector}
+            found.append((str(metadata.get("creationTimestamp") or ""), row))
+    # The name service of the cluster is as old as the cluster. Another DNS server, such as one for the office, came later.
+    rows = [row for _, row in sorted(found, key=lambda each: each[0])]
+    return {"name_servers": rows} if rows else {"name_servers": [], "note": "No service has the UDP port 53. The name service can run outside of the cluster."}
 
 
 def _with_defaults(field: str, value: Any) -> Any:

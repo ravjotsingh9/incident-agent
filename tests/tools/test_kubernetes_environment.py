@@ -11,7 +11,7 @@ import pytest
 from incident_agent.investigation.investigation import InvestigationRuntime
 from incident_agent.storage.store import MemoryStore
 from incident_agent.tools.evidence import read_evidence
-from incident_agent.tools.kubernetes.environment import KUBERNETES, _cache_pod, _failing_pods, _follow_up, _related, _survey
+from incident_agent.tools.kubernetes.environment import KUBERNETES, _failing_pods, _follow_up, _related, _survey
 from tests.helpers import Script, text
 from tests.tools.cluster import checked, cluster_diagnosis, cluster_models, read_required
 
@@ -71,7 +71,7 @@ def test_an_object_that_is_no_workload_is_read_with_the_workload_it_affects() ->
     assert ("get_resource", "deny-web") in calls and ("get_pod_logs", "web-68745cb99c-pd4wd") in calls
 
 
-@pytest.mark.parametrize("service", ["search to rate path", "topic/orders fulfillment", "x y/z?", "/", "deployment/"])
+@pytest.mark.parametrize("service", ["path from a to b", "queue/two words", "x y/z?", "/", "deployment/"])
 def test_a_name_that_is_no_object_is_harmless(service: str) -> None:
     assert read(service, "Unclear.")[0] == ("list_resources", "pods")
 
@@ -169,7 +169,7 @@ class Answers(Tools):
         return self.answers.get(call["name"], {"text": self.answers["webhooks"]} if "webhook" in kinds and "webhooks" in self.answers else result)
 
 
-@pytest.mark.parametrize("finding, expected", [({"differs_from_template": []}, True), ({"containers": []}, False)])
+@pytest.mark.parametrize("finding, expected", [({"differs_from_template": []}, True), ({"added_containers": []}, True), ({"containers": []}, False)])
 def test_webhooks_are_read_only_when_a_pod_differs_from_its_definition(finding: dict[str, Any], expected: bool) -> None:
     listed = "NAME  WEBHOOKS\nmutatingwebhookconfiguration.admissionregistration.k8s.io/defaults  1"
     tools = Answers({"check_pods": {"findings": [{"pod": "web-1", **finding}]}, "webhooks": listed})
@@ -177,36 +177,70 @@ def test_webhooks_are_read_only_when_a_pod_differs_from_its_definition(finding: 
     assert (("get_resource", "defaults") in tools.calls) is expected
 
 
-@pytest.mark.parametrize("line, expected", [("dial tcp: lookup db: no such host", True), ("connection refused", False)])
-def test_the_name_service_is_read_only_when_names_fail(line: str, expected: bool) -> None:
-    tools = Answers({"search_logs": {"text": line}})
-    _survey(tools, TASK, "Shop")
-    assert (("get_resource", "coredns") in tools.calls) is expected
+SERVICES = "NAME  TYPE  CLUSTER-IP\nservice/orders  ClusterIP  10.0.0.5\nendpointslice.discovery.k8s.io/other-aaaaa  IPv4  80"
 
 
-CACHE_PODS = "NAME  READY  STATUS  RESTARTS  AGE  IP  NODE\ncart-1  1/1  Running  0  9m  10.0.0.12  n\nfirst-1  1/1  Running  0  9m  10.0.0.1  n\nstore-1  1/1  Running  0  9m  10.0.0.2  n"
-CACHE_ENDPOINTS = (
-    "NAME  ADDRESSTYPE  PORTS  ENDPOINTS  AGE\nendpointslice.discovery.k8s.io/cart-aaaaa  IPv4  8080  10.0.0.12  9m\n"
-    "endpointslice.discovery.k8s.io/first-cache-bbbbb  IPv4  6379  10.0.0.1  9m\n"
-    "endpointslice.discovery.k8s.io/cart-cache-ccccc  IPv4  9121,6379  10.0.0.2,10.0.0.3  9m"
-)
-
-
-def test_the_cache_that_the_errors_name_is_chosen() -> None:
-    assert _cache_pod(CACHE_ENDPOINTS, CACHE_PODS, "redis at cart-cache:6379 failed") == "store-1"
-    assert _cache_pod(CACHE_ENDPOINTS, CACHE_PODS, "redis failed") == "first-1"
-    assert _cache_pod("NAME\nendpointslice.discovery.k8s.io/web-aaaaa  IPv4  80  10.0.0.1  9m", CACHE_PODS, "redis") == ""
-
-
-@pytest.mark.parametrize(("error", "asked"), [("Wasn't able to connect to redis", True), ("payment was refused", False)])
-def test_a_cache_is_asked_only_when_an_error_names_one(error: str, asked: bool) -> None:
+def surveyed(error: str, pod_log: str = "", servers: Any = ()) -> list[tuple[str, dict[str, Any]]]:
     calls = []
 
     def look(name: str, /, **arguments: Any) -> dict[str, Any]:
-        calls.append((name, arguments.get("pod")))
+        calls.append((name, arguments))
+        kinds = arguments.get("kinds", "")
+        if name == "list_resources" and arguments.get("selector"):
+            return {"text": "NAME  READY\nnames-1  1/1"}
         if name == "list_resources":
-            return {"text": {"pods": CACHE_PODS}.get(arguments["kinds"], CACHE_ENDPOINTS if "endpointslices" in arguments["kinds"] else "")}
-        return {"text": error if name == "search_logs" else ""}
+            return {"text": SERVICES if kinds.startswith("services") else "NAME  READY  STATUS  RESTARTS\nweb-1  0/1  Running  0" if kinds == "pods" else ""}
+        if name == "find_name_servers":
+            return {"name_servers": list(servers)}
+        if name == "get_resource" and arguments["kind"] == "pod":
+            return {"object": {"spec": {"volumes": [{"name": "c", "configMap": {"name": "names-settings"}}, {"name": "d", "emptyDir": {}}]}}}
+        return {"text": {"search_logs": error, "get_pod_logs": pod_log}.get(name, "")}
 
     _survey(look, TASK, "Shop")
-    assert (("check_cache_login", "first-1") in calls) is asked
+    return calls
+
+
+@pytest.mark.parametrize("line, expected", [
+    ("dial tcp: lookup orders: no such host", True),
+    ("getaddrinfo ENOTFOUND orders.shop.svc.cluster.local", True),
+    ("lookup anything.example on 10.0.0.10:53: server misbehaving, no such host", True),
+    # The name service is right to deny these.
+    ("lookup api.example.com: no such host", False),
+    ("lookup orders-v2: no such host", False),
+    ("connection to orders refused", False),
+])
+def test_the_name_service_is_read_only_when_it_fails(line: str, expected: bool) -> None:
+    assert ("find_name_servers" in [name for name, _ in surveyed(line)]) is expected
+    assert ("find_name_servers" in [name for name, _ in surveyed("", pod_log=line)]) is expected
+
+
+def test_the_settings_of_the_name_service_are_found_under_any_name() -> None:
+    servers = [{"namespace": "platform", "selector": "app=names"}, {"namespace": "office", "selector": ""}]
+    calls = surveyed("lookup orders: no such host", servers=servers)
+    assert ("list_resources", {"kinds": "pods", "namespace": "platform", "selector": "app=names"}) in calls
+    assert ("get_resource", {"kind": "configmap", "name": "names-settings", "namespace": "platform"}) in calls
+    assert not any(arguments.get("namespace") in ("office", "kube-system") for _, arguments in calls)
+
+
+@pytest.mark.parametrize("line, expected", [
+    ('FATAL: password authentication failed for user "web"', True),
+    ("Access denied for user 'web'@'10.0.0.1' (using password: YES)", True),
+    ("SASL authentication failed: invalid credentials", True),
+    ("NOAUTH Authentication required.", True),
+    ("WRONGPASS invalid username-password pair or user is disabled.", True),
+    ("ACCESS_REFUSED - Login was refused using authentication mechanism PLAIN", True),
+    ("401 Unauthorized", True),
+    # Naming a product is no failed login.
+    ("connected to redis", False),
+    ("could not connect to postgres: timeout", False),
+    ("missing DATABASE_URL", False),
+])
+def test_credentials_are_compared_when_any_server_refuses_a_login(line: str, expected: bool) -> None:
+    assert (("check_credentials", {"namespace": "shop"}) in surveyed(line)) is expected
+    assert (("check_credentials", {"namespace": "shop"}) in surveyed("", pod_log=line)) is expected
+
+
+def test_the_prompts_call_a_changed_pod_a_lead_and_name_no_product() -> None:
+    assert "A difference is a lead and not a fault" in KUBERNETES.lead_system
+    prompts = f"{KUBERNETES.lead_system} {KUBERNETES.diagnosis_prompt} {json.dumps(KUBERNETES.schemas())}".lower()
+    assert [name for name in ("redis", "valkey", "coredns", "kube-system", "outlasts its trigger") if name in prompts] == []

@@ -5,16 +5,15 @@ from __future__ import annotations
 import base64
 import json
 import subprocess
-import sys
-from pathlib import Path
+from dataclasses import replace
 from typing import Any
 
 import pytest
 
 from incident_agent.tools.base import MutationRejected, ToolError
-from incident_agent.tools.kubernetes.cache_probe import ping_cache
 from incident_agent.tools.kubernetes.environment import KUBERNETES
-from tests.tools.cluster import cluster_tools
+from incident_agent.tools.registry import RunTools
+from tests.tools.cluster import cluster_tools, sample_profile
 
 
 class Cluster:
@@ -25,15 +24,7 @@ class Cluster:
         self.answer = telemetry
         self.commands: list[list[str]] = []
         self.asked: list[tuple[str, str, dict[str, Any]]] = []
-        self.pinged: list[tuple[str, str]] = []
-        self.pong: Any = "+PONG"
-        self.tools = cluster_tools(self.command, self.telemetry, self.ping)
-
-    def ping(self, pod: str, namespace: str) -> str:
-        self.pinged.append((pod, namespace))
-        if isinstance(self.pong, Exception):
-            raise self.pong
-        return self.pong
+        self.tools = cluster_tools(self.command, self.telemetry)
 
     def command(self, arguments: list[str]) -> "subprocess.CompletedProcess[str]":
         self.commands.append(arguments)
@@ -58,7 +49,8 @@ VALID = {
     "get_pod_logs": {"pod": "web-1", "namespace": "shop", "container": "app", "previous": True},
     "list_recent_changes": {"namespace": "shop"},
     "check_pods": {"namespace": "shop"},
-    "check_cache_login": {"pod": "cache-1", "namespace": "shop"},
+    "check_credentials": {"namespace": "shop"},
+    "find_name_servers": {},
 }
 
 
@@ -68,7 +60,7 @@ def test_every_cluster_command_only_reads() -> None:
     cluster = Cluster(stdout='{"apiVersion": "v1", "kind": "Pod"}')
     for name, arguments in VALID.items():
         cluster.run(name, **arguments)
-    assert [command[0] for command in cluster.commands] == ["get", "get", "get", "describe", "get", "logs", "get", "get"]
+    assert [command[0] for command in cluster.commands] == ["get", "get", "get", "describe", "get", "logs", "get", "get", "get", "get"]
     assert cluster.commands[0] == ["get", "services,endpointslices", "--namespace=shop", "--output=wide", "--selector=app=web"]
     assert "--all-namespaces" in cluster.commands[4] and "--previous" in cluster.commands[5]
 
@@ -81,7 +73,7 @@ def test_a_value_cannot_become_a_flag_or_a_command(bad: str) -> None:
             if isinstance(value, str) and not (field == "selector" and bad == "pod/web"):
                 with pytest.raises(ToolError):
                     cluster.run(name, **{**arguments, field: bad})
-    assert cluster.commands == [] and cluster.pinged == []
+    assert cluster.commands == []
 
 
 @pytest.mark.parametrize("name", ["delete_resource", "exec_kubectl_cmd_safely", "run_shell", "get_recent_changes", "_kubectl", "run"])
@@ -95,8 +87,8 @@ def test_a_tool_outside_the_list_is_refused(name: str) -> None:
 def test_every_advertised_tool_is_defined_and_reads_a_known_source() -> None:
     names = [
         "list_resources", "get_resource", "describe_resource", "get_events", "list_recent_changes", "check_pods",
-        "check_cache_login", "get_pod_logs", "query_metrics", "get_firing_alerts", "search_logs", "list_traced_services",
-        "get_traces", "get_service_dependencies", "get_evidence",
+        "check_credentials", "find_name_servers", "get_pod_logs", "query_metrics", "get_firing_alerts", "search_logs",
+        "list_traced_services", "get_traces", "get_service_dependencies", "get_evidence",
     ]
     assert [row["function"]["name"] for row in KUBERNETES.schemas()] == names == [*KUBERNETES.sources, "get_evidence"]
     assert set(KUBERNETES.sources.values()) == {"kubernetes", "metrics", "logs", "traces"}
@@ -161,8 +153,15 @@ def test_telemetry_calls_and_their_failures() -> None:
         cluster.run("search_logs", query="{}", minutes="soon")
     assert Cluster(telemetry=ConnectionError("down")).run("query_metrics", query="up")["degraded"] is True
     assert Cluster(telemetry="server error 503").run("query_metrics", query="up")["degraded"] is True
-    rejected = Cluster(telemetry="server error 400 Client Error").run("query_metrics", query="up{")
-    assert "query rejected" in rejected["error"] and "degraded" not in rejected
+    for answer in ("server error 400 Client Error", "query refused: parse error"):
+        rejected = Cluster(telemetry=answer).run("query_metrics", query="up{")
+        assert "query rejected" in rejected["error"] and "degraded" not in rejected
+
+
+def test_without_the_words_of_a_refusal_every_other_answer_is_data() -> None:
+    profile = replace(sample_profile(lambda *_: "up 1"), refused="")
+    tools = RunTools(KUBERNETES.loaded, investigation_id="inv-1", connections={"telemetry-mcp": profile})
+    assert tools.run({"name": "query_metrics", "arguments": {"query": "up"}})["text"] == "up 1"
 
 
 def test_log_lines_keep_the_pod_and_count_repeats() -> None:
@@ -280,32 +279,103 @@ def test_logs_of_an_earlier_container_that_is_gone_are_not_an_answer() -> None:
     assert result["not_found"] and "text" not in result
 
 
-@pytest.mark.parametrize(("reply", "demanded"), [("-NOAUTH Authentication required.", True), ("+PONG", False), ("-LOADING", None), ("", None)])
-def test_a_cache_says_whether_it_demands_a_password(reply: str, demanded: Any) -> None:
-    cluster = Cluster()
-    cluster.pong = reply
-    result = cluster.run("check_cache_login", pod="cache-1", namespace="shop")
-    assert result.get("password_demanded") is demanded and result["reply"] == (reply or "no reply")
-    assert cluster.pinged == [("cache-1", "shop")]
+def test_the_container_of_a_service_mesh_is_shown_only_with_a_problem() -> None:
+    def found(status: dict[str, Any], **changes: Any) -> list[Any]:
+        pod = _pod("web-1", "web", {"image": "a:1", **changes}, status)
+        pod["spec"]["containers"].append({"name": "mesh-proxy", "image": "p:1"})
+        return _pod_check(pod)["findings"]
+
+    assert found(READY) == []
+    [row] = found({**READY, "ready": False})
+    assert row["added_containers"] == ["mesh-proxy"] and "differs_from_template" not in row
+    [row] = found(READY, image="a:2")
+    assert row["added_containers"] == ["mesh-proxy"] and row["differs_from_template"][0]["field"] == "image"
 
 
-TOKEN_VOLUME = {"name": "kube-api-access-x", "projected": {"sources": [{"configMap": {"name": "kube-root-ca.crt"}}]}}
+def _workload(name: str, *env: dict[str, Any], kind: str = "Deployment", **pod: Any) -> dict[str, Any]:
+    template = {"spec": {"containers": [{"name": "app", "env": list(env)}], **pod}}
+    spec = {"jobTemplate": {"spec": {"template": template}}} if kind == "CronJob" else {"template": template}
+    return {"kind": kind, "metadata": {"name": name}, "spec": spec}
 
 
-@pytest.mark.parametrize(("spec", "defined"), [
-    ({"containers": [{"ports": [{"containerPort": 6379}]}], "volumes": [TOKEN_VOLUME]}, False),
-    ({"containers": [{"args": ["--requirepass", "hunter2"]}]}, True),
-    ({"containers": [{"env": [{"name": "VALKEY_PASSWORD", "value": "hunter2"}]}]}, True),
-    ({"containers": [{"envFrom": [{"secretRef": {"name": "cache"}}]}]}, True),
-    ({"containers": [{}], "volumes": [{"name": "settings", "configMap": {"name": "cache"}}]}, True),
-])
-def test_the_side_that_changed_is_named(spec: dict[str, Any], defined: bool) -> None:
-    cluster = Cluster(stdout=json.dumps({"spec": spec}))
-    cluster.pong = "-NOAUTH Authentication required."
-    result = cluster.run("check_cache_login", pod="cache-1", namespace="shop")
-    assert result["definition_can_set_password"] is defined and "hunter2" not in json.dumps(result)
-    assert ("the object that changed" in result["which_side"]) is not defined
-    assert cluster.commands == [["get", "pod", "cache-1", "--namespace=shop", "--output=json"]]
+def _secret(name: str, **values: str) -> dict[str, Any]:
+    return {"kind": "Secret", "metadata": {"name": name}, "data": {key: base64.b64encode(value.encode()).decode() for key, value in values.items()}}
+
+
+def _from(name: str, secret: str, key: str, **more: Any) -> dict[str, Any]:
+    return {"name": name, "valueFrom": {"secretKeyRef": {"name": secret, "key": key, **more}}}
+
+
+def _credentials(*items: dict[str, Any]) -> tuple[list[set[str]], dict[str, Any]]:
+    result = Cluster(stdout=json.dumps({"items": items})).run("check_credentials", namespace="shop")
+    return [set(each["held_by"]) for each in result["credentials"]], result
+
+
+@pytest.mark.parametrize("server", ["postgres", "kafka", "mongo", "redis"])
+def test_a_client_with_another_password_than_its_server_is_told_apart(server: str) -> None:
+    held, result = _credentials(
+        _workload(server, {"name": "SERVER_PASSWORD", "value": "new-hunter2"}, kind="StatefulSet"),
+        _workload("good", _from("LOGIN", "login", "value")),
+        _workload("bad", {"name": "SERVER_PASSWORD", "value": "old-hunter2"}, {"name": "MODE", "value": "fast"}),
+        _secret("login", value="new-hunter2"),
+    )
+    assert held == [
+        {f"StatefulSet/{server}, container app: SERVER_PASSWORD", "Deployment/good, container app: LOGIN from Secret/login value"},
+        {"Deployment/bad, container app: SERVER_PASSWORD"},
+    ]
+    assert "hunter2" not in json.dumps(result) and "not_found" not in result
+
+
+def test_a_credential_is_found_in_every_place_that_a_definition_has() -> None:
+    whole = _workload("whole", kind="CronJob", volumes=[
+        {"name": "a", "secret": {"secretName": "login", "items": [{"key": "file", "path": "x"}]}},
+        {"name": "b", "projected": {"sources": [{"secret": {"name": "login", "items": [{"key": "file", "path": "x"}]}}, {"serviceAccountToken": {}}]}},
+    ])
+    whole["spec"]["jobTemplate"]["spec"]["template"]["spec"]["initContainers"] = [
+        {"name": "first", "envFrom": [{"secretRef": {"name": "other"}, "prefix": "P_"}, {"configMapRef": {"name": "settings"}}]}
+    ]
+    settings = {"kind": "ConfigMap", "metadata": {"name": "settings"}, "data": {"db_password": "third", "color": "blue"}}
+    held, result = _credentials(whole, _secret("login", file="one", unused="x"), _secret("other", key="two"), settings)
+    assert held == [
+        {"CronJob/whole, container first: P_key from Secret/other"},
+        {"CronJob/whole, container first: db_password from ConfigMap/settings"},
+        {"CronJob/whole, file file from Secret/login"},
+    ]
+
+
+def test_a_credential_that_cannot_be_found_is_no_proof_that_it_is_missing() -> None:
+    _, result = _credentials(
+        _workload("web", _from("A", "gone", "x"), _from("B", "login", "gone"), _from("C", "gone", "x", optional=True)), _secret("login", x="1")
+    )
+    assert result["not_found"] == [
+        "Deployment/web, container app: A from Secret/gone x", "Deployment/web, container app: B from Secret/login gone",
+    ]
+    assert "cannot read it" in result["not_found_meaning"] and "proves nothing" in result["meaning"]
+
+
+def test_the_list_of_credentials_has_a_limit() -> None:
+    many = [_workload(f"w{n}", {"name": "PASSWORD", "value": f"p{n}"}) for n in range(250)]
+    held, result = _credentials(*many)
+    assert len(held) == 200 and result["settings_left_out"] == 50
+
+
+def _service(namespace: str, name: str, created: str, port: int = 53, protocol: str = "UDP") -> dict[str, Any]:
+    return {
+        "metadata": {"namespace": namespace, "name": name, "creationTimestamp": created},
+        "spec": {"clusterIP": "10.0.0.10", "selector": {"app": name, "tier": "x"}, "ports": [{"port": port, "protocol": protocol}]},
+    }
+
+
+def test_name_servers_are_found_by_their_port_and_not_by_their_name() -> None:
+    listed = [
+        _service("office", "resolver", "2026-02-01T00:00:00Z"), _service("platform", "names", "2026-01-01T00:00:00Z"),
+        _service("shop", "web", "2025-01-01T00:00:00Z", 80, "TCP"), _service("shop", "tcp-only", "2025-01-01T00:00:00Z", 53, "TCP"),
+    ]
+    result = Cluster(stdout=json.dumps({"items": listed})).run("find_name_servers")
+    assert [(row["namespace"], row["service"]) for row in result["name_servers"]] == [("platform", "names"), ("office", "resolver")]
+    assert result["name_servers"][0]["selector"] == "app=names,tier=x"
+    nothing = Cluster(stdout='{"items": []}').run("find_name_servers")
+    assert nothing["name_servers"] == [] and "outside" in nothing["note"]
 
 
 def test_a_request_that_kubernetes_copied_from_the_limit_is_no_difference() -> None:
@@ -321,59 +391,6 @@ def test_a_request_that_kubernetes_copied_from_the_limit_is_no_difference() -> N
     assert found({**limit, "requests": {"memory": "20Mi"}}, limit) == []
     assert found({"limits": {"memory": "16Mi"}, "requests": {"memory": "16Mi"}}, limit)
     assert found({**limit, "requests": {"memory": "20Mi"}}, {})
-
-
-@pytest.mark.parametrize("first", ["+PONG", ConnectionError("forbidden")])
-def test_an_investigation_opens_one_connection_even_when_it_fails(first: Any) -> None:
-    cluster = Cluster()
-    cluster.pong = first
-    cluster.run("check_cache_login", pod="cache-1", namespace="shop")
-    assert "is used" in cluster.run("check_cache_login", pod="cache-2", namespace="shop")["error"]
-    assert cluster.pinged == [("cache-1", "shop")]
-
-
-KUBECTL = """#!{python}
-import json, pathlib, socket, sys
-server = socket.create_server(("127.0.0.1", 0))
-print(f"Forwarding from 127.0.0.1:{{server.getsockname()[1]}} -> 6379", flush=True)
-client, _ = server.accept()
-client.settimeout(5)
-got = client.recv(1000)
-client.sendall(b"-NOAUTH Authentication")
-client.sendall(b" required.\\r\\n")
-while more := client.recv(1000):
-    got += more
-pathlib.Path({log!r}).write_text(json.dumps([sys.argv[1:], got.decode()]))
-"""
-
-
-def _fake_kubectl(folder: Path, script: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    (folder / "kubectl").write_text(script)
-    (folder / "kubectl").chmod(0o755)
-    monkeypatch.setenv("PATH", str(folder))
-
-
-def test_the_connection_sends_only_a_ping(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    log = tmp_path / "log"
-    _fake_kubectl(tmp_path, KUBECTL.format(python=sys.executable, log=str(log)), monkeypatch)
-    # Let the stand-in finish its record before it is ended.
-    kill = subprocess.Popen.kill
-
-    def late(process: "subprocess.Popen[str]") -> None:
-        process.wait(5)
-        kill(process)
-
-    monkeypatch.setattr(subprocess.Popen, "kill", late)
-    assert ping_cache("cache-1", "shop") == "-NOAUTH Authentication required."
-    arguments, sent = json.loads(log.read_text())
-    assert arguments == ["port-forward", "--address=127.0.0.1", "--namespace=shop", "pod/cache-1", ":6379"]
-    assert sent == "PING\r\n"
-
-
-def test_a_refused_connection_is_a_result(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _fake_kubectl(tmp_path, "#!/bin/sh\necho 'error: pods is forbidden'\nexit 1\n", monkeypatch)
-    with pytest.raises(ConnectionError, match="forbidden"):
-        ping_cache("cache-1", "shop")
 
 
 def _version(kind: str, owner: str, number: int, spec: dict[str, Any], created: str = "2026-01-01T00:00:00Z") -> dict[str, Any]:

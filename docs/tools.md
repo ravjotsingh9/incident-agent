@@ -16,19 +16,21 @@ Every supported tool is part of this package.
 | | `get_events` | Events, newest first |
 | | `list_recent_changes` | What was created or edited last |
 | | `check_pods` | What the last rollout of each workload changed, pods compared with what defines them, and why a container is not ready |
-| | `check_cache_login` | Whether one Redis or Valkey pod demands a password. It sends one `PING`, once in an investigation |
+| | `check_credentials` | Which workloads of one namespace get the same credential, as [fingerprints](security.md#what-is-hidden) |
+| | `find_name_servers` | The services of the cluster that answer DNS |
 | | `get_pod_logs` | The last 200 log lines of one pod |
 | `telemetry-mcp` | `query_metrics`, `get_firing_alerts` | Prometheus, through an MCP server |
 | | `search_logs` | Loki, through an MCP server |
 | | `list_traced_services`, `get_traces`, `get_service_dependencies` | Traces, through an MCP server |
 | `evidence` | `get_evidence` | A result that this investigation stored. It is always added |
 
-- `kubernetes` runs `kubectl` with the verbs `get`, `describe`, and `logs`. It uses the cluster that `kubectl` is set up for. `check_cache_login` also runs `kubectl port-forward` to port 6379 of the pod. The agent uses it automatically when errors name a cache.
-- The account of the worker needs `get` and `list` for the objects that it may read, `get` for `pods/log`, and `create` for `pods/portforward`. Without the last one, only `check_cache_login` fails, as a source that is down. The right to forward a port reaches every port of the pods that it covers, so leave it out if that is too much.
+- `kubernetes` runs `kubectl` with the verbs `get`, `describe`, and `logs`. It uses the cluster that `kubectl` is set up for. It never connects to an application.
+- The account of the worker needs `get` and `list` for the objects that it may read, and `get` for `pods/log`. It needs no right to change, run, or forward anything. Without `list` for the services of all namespaces, only `find_name_servers` fails. Without `list` for Secrets, `check_credentials` says which ones it did not find.
+- `check_credentials` reads definitions only. It does not see a password that a program gets from its arguments, from a file on a volume, or at run time, and it does not try to log in.
 - `get_pod_logs` and `search_logs` of a cluster read the first 10,000 characters of each log line. A longer line says that it was cut. Repeats are shown once with their count, and the numbers and long identifiers in them may differ.
-- `telemetry-mcp` needs the extra of the same name and a `TelemetryProfile`, which says where the servers are and how they answer. The client speaks MCP over SSE at `<base_url>/<server>/sse`, and `path` of the profile changes that.
+- `telemetry-mcp` needs the extra of the same name and a `TelemetryProfile`, which says where the servers are and how they answer. The client speaks MCP over SSE. The profile has no defaults for `path`, where a server answers below `base_url`, and `minutes_argument`, the name of the time window in the lookups, because servers differ in both. Set `refused` when your server starts the text about a wrong query in a fixed way.
 - Give the profile to the `connections` of your [`System`](api.md#describe-a-kubernetes-cluster). Without one, the tools of `telemetry-mcp` answer as sources that are down, and the [evidence score](operate.md#evidence-score) is lower.
-- Before the first model call, the environment of a cluster reads at most three of the namespaces that the alerts name in their `namespace` label: the objects, the warnings, the recent changes with the newest definitions, the logs of failing and changed workloads, and the error lines of the last five minutes. For the cluster it reads nodes, admission webhooks, and firing alerts, and the name service when names fail.
+- Before the first model call, the environment of a cluster reads at most three of the namespaces that the alerts name in their `namespace` label: the objects, the warnings, the recent changes with the newest definitions, the logs of failing and changed workloads, and the error lines of the last five minutes. For the cluster it reads nodes, admission webhooks, and firing alerts. When a server refuses a login, it compares the credentials of that namespace. When the name service fails, or denies a service that exists, it reads the pod and the settings of the name service.
 
 ## Settings
 
