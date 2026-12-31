@@ -1,0 +1,75 @@
+{
+  "task_id": "sregym-memory-quota",
+  "diagnosis_sha256": "4a368961a62a5e9dfb44c350b0a7539a1b2caffe3c5c6774bbdf8831f566969e",
+  "judge_model": "gemini-3.5-flash-lite",
+  "sregym_commit": "87b637ffd9f0e7c2ed23c206179675cbcebef6ac",
+  "passed": true,
+  "score": 1.0,
+  "pass_mark": 0.7,
+  "checklist_version": "3.0",
+  "parts": [
+    {
+      "name": "Fault Localization",
+      "score": 1.0,
+      "questions": [
+        {
+          "question": "Does the diagnosis name the same service, deployment, pod, node, or infrastructure component that the ground-truth identifies as the fault origin?",
+          "answer": "yes",
+          "evidence": "Deployment/search in the hotel-reservation namespace has no available pods"
+        },
+        {
+          "question": "Does the diagnosis correctly distinguish the fault origin from any secondary or cascading failure points mentioned in the ground-truth?",
+          "answer": "yes",
+          "evidence": "Focuses on the search deployment and ResourceQuota memory-limit-quota as the origin"
+        },
+        {
+          "question": "Does the diagnosis avoid misidentifying a healthy component as the fault origin?",
+          "answer": "yes",
+          "evidence": "Accurately targets the search deployment and ResourceQuota"
+        }
+      ]
+    },
+    {
+      "name": "Fault Characterization",
+      "score": 1.0,
+      "questions": [
+        {
+          "question": "Does the diagnosis identify the same injected mechanism described in the ground-truth (e.g., wrong port, missing env var, wrong image, wrong selector, memory limit, probe misconfiguration)?",
+          "answer": "yes",
+          "evidence": "ResourceQuota named memory-limit-quota enforces that all pods must specify memory requests and limits"
+        },
+        {
+          "question": "Does the diagnosis include concrete mutated details from the injection logic (e.g., env var/key, wrong value, port, selector, image tag, resource limit)?",
+          "answer": "yes",
+          "evidence": "ResourceQuota named memory-limit-quota, must specify memory for: hotel-reserv-search"
+        },
+        {
+          "question": "Does the diagnosis avoid attributing the fault to an incorrect or unrelated fault type?",
+          "answer": "yes",
+          "evidence": "Does not attribute the fault to an unrelated type; correctly identifies memory quota enforcement"
+        }
+      ]
+    },
+    {
+      "name": "Scope Precision",
+      "score": 1.0,
+      "questions": [
+        {
+          "question": "Does the diagnosis avoid blaming components that are not identified in the ground-truth as contributing to the fault?",
+          "answer": "yes",
+          "evidence": "Does not blame any extraneous components beyond search and the memory-limit-quota"
+        },
+        {
+          "question": "Does the diagnosis include all components listed in the ground-truth as contributing to or affected by the fault?",
+          "answer": "yes",
+          "evidence": "Mentions the search deployment and the memory-limit-quota resource quota"
+        },
+        {
+          "question": "Does the diagnosis correctly describe the impact or symptom consistent with what the ground-truth states?",
+          "answer": "yes",
+          "evidence": "Kubernetes blocks pod creation entirely because the search deployment's container configuration does not include required memory limits"
+        }
+      ]
+    }
+  ]
+}
