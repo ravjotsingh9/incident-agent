@@ -53,6 +53,8 @@ Transport = Callable[[str, dict[str, str], dict[str, Any], float], dict[str, Any
 # One shared window for every role, unless LLM_REQUESTS_PER_MINUTE is set. A request is counted when it is allowed to leave.
 MODEL_REQUESTS_PER_MINUTE = 10
 _REQUEST_WINDOW_SECONDS = 60.0
+# A model that thinks before it answers can need more than a minute for a long prompt. Nothing arrives until it is done.
+REQUEST_SECONDS = 180.0
 RETRYABLE_STATUSES = frozenset({408, 429, 500, 502, 503, 504, 529})
 # Anthropic counts thinking as output, so a small limit can end a reply before any text.
 ANTHROPIC_MAX_TOKENS = 8000
@@ -141,7 +143,7 @@ class LiveLLMAdapter:
         provider: Optional[str] = None,
         transport: Optional[Transport] = None,
         max_retries: int = 2,
-        timeout: float = 45.0,
+        timeout: float = REQUEST_SECONDS,
         environment: Optional[Environment] = None,
         rate_limiter: Optional[RequestRateLimiter] = None,
     ) -> None:
