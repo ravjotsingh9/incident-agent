@@ -10,6 +10,23 @@ The design assumes that the model can be wrong, that a process can stop at any s
 
 This is an early version, and settings can still change. Automatic repair is experimental: `dry-run` and `human-approval` are the recommended policy modes. The known [limits](#limits) are listed below.
 
+## Benchmark scores
+
+The agent investigates faults that [SREGym](https://github.com/SREGym/SREGym) puts into applications on a real Kubernetes cluster, with a live model. The judge of SREGym, a separate model call, then compares each diagnosis with the known cause.
+
+<!-- scores: written by python -m tests.sregym.scores -->
+
+**2 of 2 graded diagnoses passed.** 2 of 17 problems are recorded so far.
+
+| Fault to find | Application | Score (0 to 1) | Result |
+| --- | --- | --- | --- |
+| [The quota that rejects search pods without a memory setting](tests/sregym/frozen/sregym-memory-quota.json) | Hotel reservation | [1.00](tests/sregym/grades/sregym-memory-quota.json) | Passed |
+| [The network policy that cuts one service off](tests/sregym/frozen/sregym-blocked-network.json) | Hotel reservation | [1.00](tests/sregym/grades/sregym-blocked-network.json) | Passed |
+
+<!-- /scores -->
+
+Each score is for one run, the latest that was saved, and the judge uses the same model as the agent. For three problems, a diagnosis that does not name the cause is refused and never gets a score. [How the runs are recorded and graded](tests/sregym/README.md#grades) has the details.
+
 ## Quickstart
 
 See one incident from the alert to an approved repair. You need Python 3.12 or newer, and no model key, database, or cluster:
@@ -88,7 +105,7 @@ python -m tests.mutation
 
 ## Limits
 
-- **The quality of the diagnoses is not measured yet.** No test here says how often a live model finds the right cause.
+- **The quality of the diagnoses is measured only roughly.** The [scores](#benchmark-scores) are for one run of each recorded problem, and do not say how often a live model finds the right cause.
 - **The console and the alert intake have no login.** They listen on `127.0.0.1`. Put a proxy with a login in front before you open them to a network.
 - **Logs go to the model provider as they are.** [docs/security.md](docs/security.md) says what is hidden and what is not.
 - **One installation repairs one Kubernetes namespace.**

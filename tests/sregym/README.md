@@ -51,7 +51,7 @@ To record:
 1. Under **Actions**, open **Record the agent on SREGym**, choose a case, run it on `main`, and approve the run.
 2. The first job makes the incident, runs the agent, freezes and checks the run, deletes the cluster, and replays the recording without the key.
 3. The second job [grades](#grades) the diagnosis. It uses the key too, so it waits for a second approval. Give it within three days, because GitHub then deletes the recording that the jobs share. To go on without a grade, reject it.
-4. The last job pushes the recording and its grade to a new branch, and links to it in the summary. It does so without a grade when the second job fails.
+4. Two more jobs follow, without the key. One writes the score into the [README of the repository](../../README.md#benchmark-scores). The last one pushes the recording, its grade, and that README to a new branch, and links to it in the summary. It does so without a grade when the second job fails.
 5. Read the recording, and open a pull request.
 
 The key may send 10 requests in a minute. The agent and its verifier share one limit of 9, and the judge starts when the last request of the agent is more than a minute old. If your key allows more, raise `LLM_REQUESTS_PER_MINUTE` in the workflow.
@@ -77,6 +77,12 @@ In a recording, FreezeReplay replaces values that look like credentials with pla
 SREGym has a judge: a separate model call that compares a diagnosis with the known cause, and answers nine questions about the place of the fault, its kind, and its scope. The score is about the share of questions with a yes, and 0.70 passes. The judge, its questions, and the known causes come from SREGym at the same fixed commit. The model is `gemini-3.5-flash-lite`, which the agent uses too, so the two can share a blind spot.
 
 A grade is saved in `grades/`, with the hash of the diagnosis that it belongs to. A low score stops nothing. Read it as a rough measure, because the judge can answer in another way the next time. When the judge fails, there is no grade, and not a score of 0. SREGym also grades repairs, which are not recorded here.
+
+The README of the repository lists the scores of all recordings in `frozen/`. The workflow keeps it in step. After you record, grade, or delete a grade on your computer, or when two recordings conflict in the README, write the list again:
+
+```bash
+python -m tests.sregym.scores
+```
 
 To grade a recording in `frozen/` on your computer, you need Git, uv, and a key, but no cluster:
 

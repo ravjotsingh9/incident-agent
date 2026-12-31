@@ -381,6 +381,12 @@ The agent SHALL be recorded on a temporary cluster that is deleted afterwards. A
 - WHEN the recording is checked
 - THEN it is saved, and its grade shows that the diagnosis did not pass
 
+#### Scenario: A new recording is saved
+- GIVEN the README lists the scores of the saved recordings
+- WHEN the workflow saves another recording
+- THEN the same branch adds it to that list
+- AND it is listed as not graded when it has no grade of its own
+
 #### Scenario: The agent changes after a recording
 - GIVEN a saved recording of a case
 - WHEN a prompt of the agent changes and the recording is replayed
