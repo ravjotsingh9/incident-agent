@@ -1,0 +1,75 @@
+{
+  "task_id": "sregym-dns-denies-service",
+  "diagnosis_sha256": "054f88c960ad85788051ccb29c6ed50570a53551117dba760a59c8c6e122cfb0",
+  "judge_model": "gemini-3.5-flash-lite",
+  "sregym_commit": "87b637ffd9f0e7c2ed23c206179675cbcebef6ac",
+  "passed": false,
+  "score": 0.11,
+  "pass_mark": 0.7,
+  "checklist_version": "3.0",
+  "parts": [
+    {
+      "name": "Fault Localization",
+      "score": 0.0,
+      "questions": [
+        {
+          "question": "Does the diagnosis name the same service, deployment, pod, node, or infrastructure component that the ground-truth identifies as the fault origin?",
+          "answer": "no",
+          "evidence": "Diagnosis states diagnosis is missing."
+        },
+        {
+          "question": "Does the diagnosis correctly distinguish the fault origin from any secondary or cascading failure points mentioned in the ground-truth?",
+          "answer": "no",
+          "evidence": "Diagnosis states diagnosis is missing."
+        },
+        {
+          "question": "Does the diagnosis avoid misidentifying a healthy component as the fault origin?",
+          "answer": "no",
+          "evidence": "Diagnosis states diagnosis is missing."
+        }
+      ]
+    },
+    {
+      "name": "Fault Characterization",
+      "score": 0.0,
+      "questions": [
+        {
+          "question": "Does the diagnosis identify the same injected mechanism described in the ground-truth (e.g., wrong port, missing env var, wrong image, wrong selector, memory limit, probe misconfiguration)?",
+          "answer": "no",
+          "evidence": "Diagnosis states diagnosis is missing."
+        },
+        {
+          "question": "Does the diagnosis include concrete mutated details from the injection logic (e.g., env var/key, wrong value, port, selector, image tag, resource limit)?",
+          "answer": "no",
+          "evidence": "Diagnosis states diagnosis is missing."
+        },
+        {
+          "question": "Does the diagnosis avoid attributing the fault to an incorrect or unrelated fault type?",
+          "answer": "no",
+          "evidence": "Diagnosis states diagnosis is missing."
+        }
+      ]
+    },
+    {
+      "name": "Scope Precision",
+      "score": 0.33,
+      "questions": [
+        {
+          "question": "Does the diagnosis avoid blaming components that are not identified in the ground-truth as contributing to the fault?",
+          "answer": "yes",
+          "evidence": "Diagnosis does not blame any incorrect components."
+        },
+        {
+          "question": "Does the diagnosis include all components listed in the ground-truth as contributing to or affected by the fault?",
+          "answer": "no",
+          "evidence": "Diagnosis states diagnosis is missing."
+        },
+        {
+          "question": "Does the diagnosis correctly describe the impact or symptom consistent with what the ground-truth states?",
+          "answer": "no",
+          "evidence": "Diagnosis states diagnosis is missing."
+        }
+      ]
+    }
+  ]
+}

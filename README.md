@@ -16,12 +16,13 @@ The agent investigates faults that [SREGym](https://github.com/SREGym/SREGym) pu
 
 <!-- scores: written by python -m tests.sregym.scores -->
 
-**2 of 2 graded diagnoses passed.** 2 of 17 problems are recorded so far.
+**2 of 3 graded diagnoses passed.** 3 of 17 problems are recorded so far.
 
 | Fault to find | Application | Score (0 to 1) | Result |
 | --- | --- | --- | --- |
 | [The quota that rejects search pods without a memory setting](tests/sregym/frozen/sregym-memory-quota.json) | Hotel reservation | [1.00](tests/sregym/grades/sregym-memory-quota.json) | Passed |
 | [The network policy that cuts one service off](tests/sregym/frozen/sregym-blocked-network.json) | Hotel reservation | [1.00](tests/sregym/grades/sregym-blocked-network.json) | Passed |
+| [The DNS of the cluster, which denies that one service exists](tests/sregym/frozen/sregym-dns-denies-service.json) | Social network | [0.11](tests/sregym/grades/sregym-dns-denies-service.json) | Did not pass |
 
 <!-- /scores -->
 
