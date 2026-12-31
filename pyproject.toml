@@ -1,6 +1,6 @@
 [project]
 name = "incident-investigation-agent"
-version = "0.4.0"
+version = "0.5.0"
 description = "Investigates alerts with a language model, verifies the diagnosis, and runs repairs that a policy allows."
 readme = "README.md"
 license = "Apache-2.0"

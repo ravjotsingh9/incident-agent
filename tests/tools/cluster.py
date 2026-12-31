@@ -6,7 +6,6 @@ import json
 import re
 from typing import Any
 
-from incident_agent.tools.kubernetes.cache_probe import ping_cache
 from incident_agent.tools.kubernetes.environment import KUBERNETES
 from incident_agent.tools.kubernetes.toolset import ClusterAccess
 from incident_agent.tools.registry import RunTools
@@ -28,12 +27,14 @@ def sample_profile(ask: Any) -> TelemetryProfile:
         error=re.compile("server error"),
         log_line=re.compile(r"\[([^\]]+)\] \[([^\]]*=[^\]]*)\] (.*)"),
         minutes_argument="minutes",
+        path="/{server}/mcp",
+        refused="query refused",
         ask=ask,
     )
 
 
-def cluster_tools(command: Any, ask: Any, ping: Any = ping_cache) -> RunTools:
-    connections = {"kubernetes": ClusterAccess(command, ping), "telemetry-mcp": sample_profile(ask)}
+def cluster_tools(command: Any, ask: Any) -> RunTools:
+    connections = {"kubernetes": ClusterAccess(command), "telemetry-mcp": sample_profile(ask)}
     return RunTools(KUBERNETES.loaded, investigation_id="inv-1", connections=connections)
 
 

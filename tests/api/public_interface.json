@@ -1,5 +1,5 @@
 {
- "version": "0.4",
+ "version": "0.5",
  "names": {
   "console": {
    "ConsoleExtension": {
@@ -235,7 +235,7 @@
   },
   "tools": {
    "TelemetryProfile": {
-    "call": "(base_url: 'str', lookups: 'Mapping[str, tuple[str, str]]', error: \"'re.Pattern[str]'\", log_line: \"Optional['re.Pattern[str]']\" = None, refused: 'str' = 'Query failed:', minutes_argument: 'str' = 'last_n_minutes', path: 'str' = '/{server}/sse', seconds: 'float' = 60.0, ask: 'Optional[Telemetry]' = None) -> None"
+    "call": "(base_url: 'str', lookups: 'Mapping[str, tuple[str, str]]', error: \"'re.Pattern[str]'\", minutes_argument: 'str', path: 'str', refused: 'str' = '', log_line: \"Optional['re.Pattern[str]']\" = None, seconds: 'float' = 60.0, ask: 'Optional[Telemetry]' = None) -> None"
    },
    "Tool": {
     "call": "(name: 'str', description: 'str', parameters: 'Union[Schema, Callable[[tuple[str, ...]], Schema]]', source: 'str', run: 'Callable[..., dict[str, Any]]', effect: 'str' = 'read') -> None",

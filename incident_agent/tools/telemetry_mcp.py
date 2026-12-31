@@ -28,12 +28,14 @@ class TelemetryProfile:
     lookups: Mapping[str, tuple[str, str]]
     # How a server begins the text of a failed call. A failure with "400" means that the query is wrong.
     error: "re.Pattern[str]"
+    # What the lookups with a time window call their number of minutes.
+    minutes_argument: str
+    # Where a server answers below `base_url`. `{server}` stands for its name.
+    path: str
+    # How a server begins the text about a query that it refused. Empty when `error` covers that too.
+    refused: str = ""
     # Matches the time, the labels, and the message of a log line. None keeps every line as it is.
     log_line: Optional["re.Pattern[str]"] = None
-    # How a server begins the text about a query that it refused.
-    refused: str = "Query failed:"
-    minutes_argument: str = "last_n_minutes"
-    path: str = "/{server}/sse"
     seconds: float = 60.0
     # Replaces the MCP client, for example in a test.
     ask: Optional[Telemetry] = None
@@ -134,7 +136,7 @@ class TelemetryReader:
         except Exception as exc:  # noqa: BLE001 - an outage is a result the model must see
             return degraded(source, type(exc).__name__)
         failed = self.profile.error.match(text)
-        if text.startswith(self.profile.refused) or (failed and "400" in text):
+        if (self.profile.refused and text.startswith(self.profile.refused)) or (failed and "400" in text):
             return {"source": source, "error": f"query rejected: {text[:500]}"}
         if failed:
             return degraded(source, text[:300])

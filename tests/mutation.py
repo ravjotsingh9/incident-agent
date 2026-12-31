@@ -353,10 +353,10 @@ MUTATIONS = (
         ("tests/tools/test_kubernetes.py",),
     ),
     Mutation(
-        "one connection to a cache",
-        "incident_agent/tools/kubernetes/toolset.py",
-        "if not self._one_connection.acquire(blocking=False):",
-        "if False:",
+        "credentials that differ",
+        "incident_agent/tools/kubernetes/credentials.py",
+        'values.setdefault(shown["fingerprint"], ',
+        'values.setdefault("same", ',
         ("tests/tools/test_kubernetes.py",),
     ),
     Mutation(

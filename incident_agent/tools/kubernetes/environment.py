@@ -8,7 +8,6 @@ from typing import Any
 
 from incident_agent.investigation.environment import UNTRUSTED_RULE, Environment, Look
 from incident_agent.shared.system import UNKNOWN_CAUSE
-from incident_agent.tools.kubernetes.cache_probe import CACHE_PORT
 from incident_agent.tools.kubernetes.objects import namespaces_read
 
 LEAD_TURNS = 8
@@ -40,10 +39,17 @@ NAME_FAILURE = re.compile(
     r"name or service not known|could not resolve|no such host|nxdomain|servfail|enotfound|name resolution|getaddrinfo|unknown host",
     re.IGNORECASE,
 )
-# A failure that names a cache. A cache that demands a password looks healthy, and its clients often hide the reason.
-CACHE_FAILURE = re.compile(r"redis|valkey|\bNOAUTH\b", re.IGNORECASE)
-_ENDPOINTS_ROW = re.compile(r"^endpointslice[^\s/]*/(\S+)\s+IPv4\s+(\S+)\s+(\d[\d.]+)", re.MULTILINE)
-DNS_NAMESPACE, DNS_LABEL, DNS_SETTINGS = "kube-system", "k8s-app=kube-dns", "coredns"
+# The name service itself fails, whatever the name is.
+NAME_SERVER_FAILURE = re.compile(r"servfail|server misbehaving|temporary failure|try again", re.IGNORECASE)
+MAX_NAME_SERVERS = 2
+# A server refused who the client is, in the words of common servers of any kind.
+LOGIN_FAILURE = re.compile(
+    r"authenticat(?:e|ion) (?:was |is )?(?:failed|failure|required|error)|(?:failed|unable) to (?:authenticate|log ?in)|"
+    r"log ?in (?:was |has )?(?:failed|refused)|access denied for|not authenticated|unauthorized|password authentication|"
+    r"(?:invalid|wrong|incorrect|bad) (?:credentials?|password|user ?name)",
+    re.IGNORECASE,
+)
+_SERVICE_ROW = re.compile(r"^service/(\S+)", re.MULTILINE)
 CLUSTER_SURVEY = ("nodes", "mutatingwebhookconfigurations,validatingwebhookconfigurations")
 
 LEAD_SYSTEM = (
@@ -53,7 +59,8 @@ LEAD_SYSTEM = (
     "The logs hold old errors too, such as those from startup. Compare their time with read_at. "
     "A failing component can be a victim, so follow the failure to the object where it starts. "
     "check_pods shows what the last rollout of each workload changed. Decide whether each of those changes can cause a failure "
-    "before you blame something that did not change. It also compares pods with their definitions. When a pod differs from its definition, the fault is in what changed it. "
+    "before you blame something that did not change. It also compares pods with their definitions. A difference is a lead and not a fault: many clusters change pods on purpose. "
+    "When it causes the failure, the fault is in what changed the pod. "
     "When only some clients of a service fail, compare a client that works with one that does not. "
     "Healthy pods do not rule out a fault. Then read what connects, configures, and limits the components, "
     "and ask whether each recent change could cause a failure. "
@@ -79,8 +86,7 @@ def _diagnosis_prompts(categories: tuple[str, ...]) -> tuple[str, str]:
         f'{category}"evidence" '
         '(a list of the evidence handles that show the cause), and "diagnosis" (one to four sentences that name '
         "the object at fault, its namespace, what exactly is wrong with it, and how that causes the symptom). "
-        "Quote the exact settings and log lines that matter, and say what each does in effect. Name every setting that contributes, "
-        "also one that only makes the failure larger. If the failure outlasts its trigger, say what keeps it going. "
+        "Quote the exact settings and log lines that matter, and say what each does in effect. Name every setting that contributes. "
         "State only what the evidence shows. Do not present an affected component as a cause."
     )
     return prompt, f"That was not a complete JSON object with all {'seven' if categories else 'six'} keys. " + prompt
@@ -105,14 +111,23 @@ def _failing_pods(table: str) -> list[tuple[str, bool]]:
     return failing
 
 
-def _cache_pod(endpoints: str, pods: str, errors: str) -> str:
-    """The pod behind the cache port. With several caches, the one whose service the errors name."""
-    found = [
-        (service.rpartition("-")[0] in errors, line.split()[0])
-        for service, ports, address in _ENDPOINTS_ROW.findall(endpoints) if str(CACHE_PORT) in ports.split(",")
-        for line in pods.splitlines()[1:] if address in line.split()
-    ]
-    return max(found, key=lambda each: each[0])[1] if found else ""
+def _name_service_fails(failures: str, services: list[str]) -> bool:
+    """Whether the cluster fails to resolve names that it should know. It is right to deny a name that no service has."""
+    lines = [line for line in failures.splitlines() if NAME_FAILURE.search(line)]
+    return any(NAME_SERVER_FAILURE.search(line) or any(_names(service, line) for service in services) for line in lines)
+
+
+def _read_name_service(look: Look) -> None:
+    """The name servers of this cluster and their settings, found by what they do and not by their names."""
+    for server in (look("find_name_servers").get("name_servers") or [])[:MAX_NAME_SERVERS]:
+        if not server["selector"]:
+            continue
+        table = str(look("list_resources", kinds="pods", namespace=server["namespace"], selector=server["selector"]).get("text") or "")
+        pod = next((line.split()[0] for line in table.splitlines()[1:] if line.strip()), "")
+        if pod:
+            spec = (look("get_resource", kind="pod", name=pod, namespace=server["namespace"]).get("object") or {}).get("spec") or {}
+            for name in [each["configMap"]["name"] for each in spec.get("volumes") or [] if (each.get("configMap") or {}).get("name")]:
+                look("get_resource", kind="configmap", name=name, namespace=server["namespace"])
 
 
 def _survey(look: Look, task: dict[str, Any], application: str) -> None:
@@ -121,17 +136,17 @@ def _survey(look: Look, task: dict[str, Any], application: str) -> None:
         tables = {
             kinds: str(look("list_resources", kinds=kinds, namespace=namespace).get("text") or "") for kinds in NAMESPACE_SURVEY
         }
-        pods, endpoints = tables[NAMESPACE_SURVEY[0]], tables[NAMESPACE_SURVEY[2]]
-        failures = ""
+        pods = tables[NAMESPACE_SURVEY[0]]
+        failed = []
         failing = _failing_pods(pods)[:MAX_FAILING_PODS]
         for pod, restarted in failing:
             # A container that just restarted has not failed yet, so the one before it holds the error.
             logs = look("get_pod_logs", pod=pod, namespace=namespace, **({"previous": True} if restarted else {}))
             if restarted and "text" not in logs:
                 logs = look("get_pod_logs", pod=pod, namespace=namespace)
-            failures += str(logs.get("text") or "")
+            failed.append(str(logs.get("text") or ""))
         findings = look("check_pods", namespace=namespace).get("findings") or []
-        changed_at_admission |= any("differs_from_template" in row for row in findings)
+        changed_at_admission |= any({"differs_from_template", "added_containers"} & set(row) for row in findings)
         look("get_events", namespace=namespace, warnings_only=True)
         changes = look("list_recent_changes", namespace=namespace).get("changes") or []
         for change in changes[:MAX_FIRST_DEFINITIONS]:
@@ -141,19 +156,17 @@ def _survey(look: Look, task: dict[str, Any], application: str) -> None:
             pod = _pod_of(workload, pods, workloads)
             if pod and pod not in dict(failing):
                 look("get_pod_logs", pod=pod, namespace=namespace)
-        errors = look("search_logs", query=ERROR_LINES % namespace, minutes=ERROR_MINUTES)
-        names_fail |= bool(NAME_FAILURE.search(str(errors.get("text") or "")))
-        failures += str(errors.get("text") or "")
-        cache = _cache_pod(endpoints, pods, failures) if CACHE_FAILURE.search(failures) else ""
-        if cache:
-            look("check_cache_login", pod=cache, namespace=namespace)
+        failed.append(str(look("search_logs", query=ERROR_LINES % namespace, minutes=ERROR_MINUTES).get("text") or ""))
+        failures = "\n".join(failed)
+        names_fail |= _name_service_fails(failures, _SERVICE_ROW.findall(tables[NAMESPACE_SURVEY[2]]))
+        if LOGIN_FAILURE.search(failures):
+            look("check_credentials", namespace=namespace)
     listed = {kinds: str(look("list_resources", kinds=kinds).get("text") or "") for kinds in CLUSTER_SURVEY}
     if changed_at_admission:
         for name in re.findall(r"^mutatingwebhookconfiguration\S*/(\S+)", listed[CLUSTER_SURVEY[1]], re.MULTILINE)[:MAX_WEBHOOKS]:
             look("get_resource", kind="mutatingwebhookconfiguration", name=name)
     if names_fail:
-        look("list_resources", kinds="pods", namespace=DNS_NAMESPACE, selector=DNS_LABEL)
-        look("get_resource", kind="configmap", name=DNS_SETTINGS, namespace=DNS_NAMESPACE)
+        _read_name_service(look)
     look("get_firing_alerts")
 
 
@@ -215,18 +228,20 @@ def _pod_of(workload: str, table: str, workloads: dict[str, str]) -> str:
     return next((name for name in names if _owner(name, workloads) == workload), "")
 
 
+def _names(name: str, text: str) -> bool:
+    """Whether the text holds this name as a whole, and not as a part of a longer one."""
+    return re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", text) is not None
+
+
 def _related(subject: str, workloads: dict[str, str], text: str, definition: str) -> list[str]:
     """What the subject depends on, then the other workloads that the diagnosis names.
 
     Dependencies come first, because a caller that the diagnosis names is a victim of the subject.
     """
-    def named(name: str, where: str) -> bool:
-        return re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", where) is not None
-
     words = set(re.findall(r"[a-z0-9]+", text)) - set(subject.split("-"))
-    whole = [name for name in workloads if named(name, text)]
+    whole = [name for name in workloads if _names(name, text)]
     part = [name for name in workloads if any(len(word) > 3 and word in words for word in name.split("-"))]
-    used = [name for name in workloads if named(name, definition)]
+    used = [name for name in workloads if _names(name, definition)]
     return list(dict.fromkeys([*(name for name in used if name in whole or name in part), *used, *whole, *part]))
 
 

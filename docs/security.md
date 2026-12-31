@@ -7,7 +7,7 @@ What the agent reads, where it goes, and what is hidden. Read this before you co
 ## What is read
 
 - **Alerts:** everything that a sender posts to the alert intake.
-- **Telemetry, commits, and objects:** the answers of the [tools](tools.md) that your environment names. A tool only reads. For a cluster, that is everything that the `kubectl` access of the worker allows, so give it a role that cannot read more than it needs. [One tool](tools.md) also opens a connection to a cache and sends it a `PING`.
+- **Telemetry, commits, and objects:** the answers of the [tools](tools.md) that your environment names. A tool only reads. For a cluster, that is everything that the `kubectl` access of the worker allows, so give it a role that cannot read more than it needs.
 
 ## What goes where
 
