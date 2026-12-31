@@ -21,16 +21,16 @@ from tests.sregym.stand_in import model_stand_in
 
 
 def test_the_agent_investigates_an_incident_of_sregym(monkeypatch: pytest.MonkeyPatch) -> None:
-    name = os.environ.get("SREGYM_CASE", "sregym-memory-quota")
+    case = CASES[os.environ.get("SREGYM_CASE", "sregym-memory-quota")]
     with model_stand_in() as settings:
         for name, value in settings.items():
             monkeypatch.setenv(name, value)
         # CI keeps this file, to look at. It is no recording of a model.
-        frozen = record(name, Path(cluster.CAPTURE) / "stand-in")
+        frozen = record(case.task_id, Path(cluster.CAPTURE) / "stand-in")
     recorded = json.loads(frozen.read_text(encoding="utf-8"))
     results = json.dumps([call["result"] for call in recorded["tool_calls"]])
-    assert CASES[name].namespace in results and not cluster.KUBECONFIG.exists()
+    assert case.namespace in results and not cluster.KUBECONFIG.exists()
     # The stand-in for the model knows only this fault.
-    if name == "sregym-memory-quota":
+    if case.task_id == "sregym-memory-quota":
         assert "failed quota" in results and "deployment.apps/search" in results
         assert "must specify memory" in recorded["final_answer"]
