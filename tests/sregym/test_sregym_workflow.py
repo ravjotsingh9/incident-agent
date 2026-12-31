@@ -79,8 +79,16 @@ def test_only_one_step_of_a_job_can_read_the_key(workflow: dict[Any, Any]) -> No
     for job, command in WITH_KEY.items():
         steps = workflow["jobs"][job]["steps"]
         step = steps[index(steps, command)]
-        assert step["env"] == {"GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}"}
+        assert step["env"].pop("GEMINI_API_KEY") == "${{ secrets.GEMINI_API_KEY }}"
+        assert step["env"] == ({"LLM_REQUESTS_PER_MINUTE": "9"} if job == "record" else {})
         assert step["run"].startswith("bash .github/scripts/with-key.sh ")
+
+
+def test_the_agent_and_the_judge_never_share_a_minute(workflow: dict[Any, Any]) -> None:
+    # The key allows 10 requests in a minute. The agent and its verifier are one process with one limit.
+    assert workflow["jobs"]["grade"]["needs"] == "record"
+    steps = workflow["jobs"]["grade"]["steps"]
+    assert steps[index(steps, WITH_KEY["grade"]) - 1]["run"] == "sleep 60"
 
 
 def test_a_job_with_the_key_cannot_write_to_the_repository(workflow: dict[Any, Any]) -> None:

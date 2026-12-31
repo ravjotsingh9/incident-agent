@@ -55,6 +55,9 @@ jobs:
         # The only step of this job that gets the key.
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # The key allows 10 requests in a minute, for the agent, its verifier, and the judge together. One stays free,
+          # because requests do not all take the same time to arrive.
+          LLM_REQUESTS_PER_MINUTE: "9"
         run: bash .github/scripts/with-key.sh tests/sregym/capture python -m tests.sregym.agent "$CASE"
 
       - name: Freeze the run
@@ -108,6 +111,10 @@ jobs:
         run: |
           python -m pip install --uploaded-prior-to 2026-12-30T00:00:00Z uv
           python -m tests.sregym.grade --prepare "$CASE"
+
+      - name: Wait until the requests of the agent are more than a minute old
+        # The judge uses the same key and the same model, and does not know how many requests the agent sent.
+        run: sleep 60
 
       - name: Grade the diagnosis with live Gemini
         # The only step of this job that gets the key.
