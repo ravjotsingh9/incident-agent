@@ -6,6 +6,7 @@ Changes that a user notices, newest first. Versions before 1.0 can change behavi
 
 - **Recording:** `requirements-recording.txt` installs a newer FreezeReplay, which stores each message of a frozen run once. Older recordings still replay.
 - **Recording on a cluster:** a pipeline records the agent on incidents that SREGym makes in a temporary Kubernetes cluster.
+- **Grades:** a separate job of that pipeline scores the diagnosis with the judge of SREGym.
 
 ## 0.4.0
 

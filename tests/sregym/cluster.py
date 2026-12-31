@@ -51,17 +51,21 @@ def _kubectl(*arguments: str) -> str:
     return _run("kubectl", "--kubeconfig", KUBECONFIG, *arguments)
 
 
+def download(source: Path) -> None:
+    """Get SREGym. The commit also pins its submodule and, in uv.lock, its packages."""
+    source.mkdir(parents=True)
+    _run("git", "init", "--quiet", cwd=source)
+    _run("git", "fetch", "--quiet", "--depth", "1", SREGYM, SREGYM_COMMIT, cwd=source)
+    _run("git", "checkout", "--quiet", "FETCH_HEAD", cwd=source)
+    _run("git", "submodule", "update", "--quiet", "--init", "--depth", "1", cwd=source)
+
+
 def start(case: Case, timeout: float = 180) -> None:
     """Create SREGym's own cluster, and let it deploy its application and make the fault."""
     CAPTURE.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as folder:
         source = Path(folder) / "sregym"
-        source.mkdir()
-        # The commit also pins its submodule and, in uv.lock, its packages.
-        _run("git", "init", "--quiet", cwd=source)
-        _run("git", "fetch", "--quiet", "--depth", "1", SREGYM, SREGYM_COMMIT, cwd=source)
-        _run("git", "checkout", "--quiet", "FETCH_HEAD", cwd=source)
-        _run("git", "submodule", "update", "--quiet", "--init", "--depth", "1", cwd=source)
+        download(source)
         env = {name: os.environ[name] for name in SREGYM_VARIABLES if name in os.environ}
         env |= {"KUBECONFIG": str(KUBECONFIG), "KIND_CLUSTER_NAME": CLUSTER, "SREGYM_CACHE_DIR": f"{folder}/cache"}
         env |= {"API_BIND_HOST": "127.0.0.1"}
