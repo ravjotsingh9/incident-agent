@@ -33,6 +33,8 @@ To record:
 4. The last job pushes the recording and its grade to a new branch, and links to it in the summary. It does so without a grade when the second job fails.
 5. Read the recording, and open a pull request.
 
+The key may send 10 requests in a minute. The agent and its verifier share one limit of 9, and the judge starts when the last request of the agent is more than a minute old. If your key allows more, raise `LLM_REQUESTS_PER_MINUTE` in the workflow.
+
 In a public repository, the log, the stored artifact, and the branch are public before you review them. They hold names, addresses, and logs of the temporary cluster. `check_recording.py` stops the job when the recording holds a credential of the cluster or a private path, has no data from the cluster, ends with a failed model call, or has a diagnosis that does not name the cause. It finds the usual words and not their meaning, so read the diagnosis too.
 
 ## Record on your computer
@@ -51,7 +53,7 @@ In a recording, FreezeReplay replaces values that look like credentials with pla
 
 ## Grades
 
-SREGym has a judge: a second model that compares a diagnosis with the known cause, and answers nine questions about the place of the fault, its kind, and its scope. The score is about the share of questions with a yes, and 0.70 passes. The judge, its questions, and the known causes come from SREGym at the same fixed commit. The model is `gemini-3.8-flash`, which is stronger than the model that writes the diagnosis. The verifier of the agent uses it too, so the two can share a blind spot.
+SREGym has a judge: a separate model call that compares a diagnosis with the known cause, and answers nine questions about the place of the fault, its kind, and its scope. The score is about the share of questions with a yes, and 0.70 passes. The judge, its questions, and the known causes come from SREGym at the same fixed commit. The model is `gemini-3.5-flash-lite`, which the agent uses too, so the two can share a blind spot.
 
 A grade is saved in `grades/`, with the hash of the diagnosis that it belongs to. A low score stops nothing. Read it as a rough measure, because the judge can answer in another way the next time. When the judge fails, there is no grade, and not a score of 0. SREGym also grades repairs, which are not recorded here.
 
