@@ -42,7 +42,8 @@ def test_the_benchmark_runs_a_problem(monkeypatch: pytest.MonkeyPatch) -> None:
                 monkeypatch.setenv(name, value)
             monkeypatch.setenv("KUBECONFIG", "")
             found = benchmark.diagnose(problem)
-            assert found["status"] in ("diagnosed", "inconclusive") and not found["provider_failed"], found
+            # The stand-in knows one fault, so the agent can rightly end with `unresolved`.
+            assert not found["provider_failed"] and "Stand-in answer" in found["diagnosis"], found
             found = benchmark.grade(problem)
     finally:
         cluster.delete()
