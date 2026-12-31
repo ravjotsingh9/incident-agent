@@ -66,14 +66,15 @@ def _save(problem: str, result: dict[str, Any]) -> None:
 
 
 def diagnose(problem: str) -> dict[str, Any]:
-    from incident_agent.shared.config import DEFAULT_MODELS
-    from tests.sregym.agent import SETTINGS, only_these_settings, runtime_for
+    from incident_agent.shared.config import ROLE_MODELS, role_model
+    from tests.sregym.agent import only_these_settings, runtime_for
 
     sregym_source.api_key()
     asked = task(problem)
     with sregym_source.agent_view(cluster.KUBECONFIG) as kubeconfig:
         os.environ["KUBECONFIG"] = str(kubeconfig)
         with only_these_settings():
+            models = sorted({role_model(role) for role in ROLE_MODELS})
             runtime = runtime_for(asked)
             started = time.monotonic()
             answer = runtime.run()
@@ -87,7 +88,7 @@ def diagnose(problem: str) -> dict[str, Any]:
         "seconds": round(seconds),
         "model_calls": runtime.calls,
         "tokens": runtime.tokens,
-        "models": sorted(set(DEFAULT_MODELS[SETTINGS["LLM_PROVIDER"]].values())),
+        "models": models,
         # Then the model did not answer, which says nothing about the agent. An agent that gives up is graded.
         "provider_failed": runtime.failure is not None,
     }

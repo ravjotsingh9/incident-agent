@@ -1,0 +1,205 @@
+{
+  "source": "https://www.sregym.com/leaderboard",
+  "cohort": "SREGym-Lite-1004",
+  "read": "2026-12-30",
+  "rows": [
+    {
+      "agent": "Cortex XCOR AI SRE",
+      "model": "GPT-6.2 Astra (low/medium)",
+      "diagnosis": 100.0,
+      "own_submission": true
+    },
+    {
+      "agent": "Radar + Claude Code",
+      "model": "Claude Opus 5.5 (medium)",
+      "diagnosis": 100.0,
+      "own_submission": true
+    },
+    {
+      "agent": "Nightshift MCP + Claude Code",
+      "model": "Claude Opus 5.5 (medium)",
+      "diagnosis": 100.0,
+      "own_submission": true
+    },
+    {
+      "agent": "MeldHQ MCP + Claude Code",
+      "model": "Claude Sonnet 5.5 (medium)",
+      "diagnosis": 100.0,
+      "own_submission": true
+    },
+    {
+      "agent": "Chiron + Claude Code",
+      "model": "Claude Opus 5.5 (medium)",
+      "diagnosis": 100.0,
+      "own_submission": true
+    },
+    {
+      "agent": "Devin Oncall",
+      "model": "Claude Opus 5.5 (high)",
+      "diagnosis": 100.0,
+      "own_submission": true
+    },
+    {
+      "agent": "Meld AI SRE",
+      "model": "Claude Sonnet 5.5 (medium)",
+      "diagnosis": 100.0,
+      "own_submission": true
+    },
+    {
+      "agent": "Talos",
+      "model": "GPT-6 Astra (low/low/ultra)",
+      "diagnosis": 100.0,
+      "own_submission": true
+    },
+    {
+      "agent": "CloudThinker",
+      "model": "GPT-6 Astra (low)",
+      "diagnosis": 100.0,
+      "own_submission": true
+    },
+    {
+      "agent": "Devin Oncall",
+      "model": "GPT-6 Astra (max)",
+      "diagnosis": 100.0,
+      "own_submission": true
+    },
+    {
+      "agent": "CloudThinker",
+      "model": "GPT-6 Astra (max)",
+      "diagnosis": 100.0,
+      "own_submission": true
+    },
+    {
+      "agent": "Devin Oncall",
+      "model": "Claude Opus 5.5 (medium)",
+      "diagnosis": 97.1,
+      "own_submission": true
+    },
+    {
+      "agent": "Codex",
+      "model": "GPT-6 Astra (max)",
+      "diagnosis": 96.1,
+      "own_submission": false
+    },
+    {
+      "agent": "Devin Oncall",
+      "model": "GPT-6.1 Sol (max)",
+      "diagnosis": 94.1,
+      "own_submission": true
+    },
+    {
+      "agent": "CloudThinker",
+      "model": "GPT-6.1 Sol (low)",
+      "diagnosis": 94.1,
+      "own_submission": true
+    },
+    {
+      "agent": "Meld AI SRE",
+      "model": "DeepSeek V4.1 Flash 1214 (high)",
+      "diagnosis": 92.2,
+      "own_submission": true
+    },
+    {
+      "agent": "Devin Oncall",
+      "model": "GPT-6 Astra (medium)",
+      "diagnosis": 91.2,
+      "own_submission": true
+    },
+    {
+      "agent": "Codex",
+      "model": "GPT-6 Astra (medium)",
+      "diagnosis": 100.0,
+      "own_submission": false
+    },
+    {
+      "agent": "Codex",
+      "model": "GPT-6.1 Sol (medium)",
+      "diagnosis": 98.0,
+      "own_submission": false
+    },
+    {
+      "agent": "Codex",
+      "model": "GPT-6.1 Sol (max)",
+      "diagnosis": 98.0,
+      "own_submission": false
+    },
+    {
+      "agent": "Devin Oncall",
+      "model": "GPT-6.1 Sol (medium)",
+      "diagnosis": 94.1,
+      "own_submission": true
+    },
+    {
+      "agent": "Devin Oncall",
+      "model": "Claude Fable 5.1 (high)",
+      "diagnosis": 97.1,
+      "own_submission": true
+    },
+    {
+      "agent": "Devin Oncall",
+      "model": "Claude Fable 5.1 (medium)",
+      "diagnosis": 88.2,
+      "own_submission": true
+    },
+    {
+      "agent": "Codex",
+      "model": "GPT-5.6 Sol (max)",
+      "diagnosis": 94.1,
+      "own_submission": false
+    },
+    {
+      "agent": "CloudThinker",
+      "model": "Claude Opus 5",
+      "diagnosis": 94.1,
+      "own_submission": true
+    },
+    {
+      "agent": "Claude Code",
+      "model": "Claude Opus 5",
+      "diagnosis": 90.2,
+      "own_submission": false
+    },
+    {
+      "agent": "HolmesGPT",
+      "model": "GPT-6.1 Terra (default)",
+      "diagnosis": 68.6,
+      "own_submission": true
+    },
+    {
+      "agent": "Codex",
+      "model": "GPT-5.6 Terra (max)",
+      "diagnosis": 82.4,
+      "own_submission": false
+    },
+    {
+      "agent": "Chiron + Claude Code",
+      "model": "Claude Sonnet 5",
+      "diagnosis": 73.5,
+      "own_submission": true
+    },
+    {
+      "agent": "Codex",
+      "model": "GPT-5.6 Luna (max)",
+      "diagnosis": 84.3,
+      "own_submission": false
+    },
+    {
+      "agent": "Codex",
+      "model": "GPT-5.6 Sol (medium)",
+      "diagnosis": 72.5,
+      "own_submission": false
+    },
+    {
+      "agent": "Claude Code",
+      "model": "Claude Sonnet 5",
+      "diagnosis": 54.9,
+      "own_submission": false
+    },
+    {
+      "agent": "Claude Code",
+      "model": "Claude Opus 4.8",
+      "diagnosis": 58.8,
+      "own_submission": false
+    }
+  ]
+}

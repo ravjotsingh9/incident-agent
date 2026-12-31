@@ -340,12 +340,12 @@ FreezeReplay SHALL be optional. Without it, a live run SHALL give the same diagn
 - THEN each has its diagnosis and no capture is written
 - AND the log says once that live runs are not recorded
 
-### Requirement: Only the owner records with a live model on GitHub
-The GitHub workflow that records the agent with a live model SHALL start only by hand, only for the owner of the repository, and only on the main branch. Only the step that runs the agent and the step that grades it SHALL get the API key. A job that has the key SHALL NOT be able to write to the repository.
+### Requirement: Only the owner runs a live model on GitHub
+The GitHub workflows that record the agent and that benchmark it with a live model SHALL start only by hand, only for the owner of the repository, and only on the main branch. Neither SHALL start the other. Only the steps that run the agent and the steps that grade it SHALL get the API key. A job that has the key SHALL NOT be able to write to the repository.
 
 #### Scenario: Someone else starts the workflow
 - GIVEN a person with write access who is not the owner
-- WHEN they start the workflow
+- WHEN they start one of the workflows
 - THEN the job that has the key does not run
 
 ### Requirement: A recording on a real cluster is checked before it is saved
@@ -375,6 +375,20 @@ A separate job SHALL grade the diagnosis of a new recording with the judge of SR
 - GIVEN a saved recording with a grade
 - WHEN a new recording takes its place and the old grade stays
 - THEN the tests fail, because the grade belongs to another diagnosis
+
+### Requirement: A benchmark shows where the agent stands
+The benchmark SHALL run the agent on every problem of SREGym Lite, SHALL grade each diagnosis with the judge of SREGym, and SHALL propose a page with the results in a pull request. The agent SHALL NOT be told the name of the problem. The page SHALL show every problem, and SHALL compare the agent with others only when every problem has a grade.
+
+#### Scenario: One problem gives no result
+- GIVEN a benchmark in which the model did not answer for one problem
+- WHEN the page is written
+- THEN it shows that problem without a result, and counts it neither as found nor as missed
+- AND it does not compare the agent with others
+
+#### Scenario: A diagnosis holds a link
+- GIVEN a diagnosis with a link, HTML, or a mention in it
+- WHEN the page is written
+- THEN the page shows it as plain text
 
 ### Requirement: Console stays on a local origin
 The console SHALL listen on `127.0.0.1` by default. A console request that changes state SHALL require the console's own origin and a JSON content type. The console SHALL show investigations, evidence, policy checks, and the notification feed.

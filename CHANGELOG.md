@@ -6,7 +6,10 @@ Changes that a user notices, newest first. Versions before 1.0 can change behavi
 
 - **Recording:** `requirements-recording.txt` installs a newer FreezeReplay, which stores each message of a frozen run once. Older recordings still replay.
 - **Recording on a cluster:** a pipeline records the agent on incidents that SREGym makes in a temporary Kubernetes cluster.
+- **Models:** a request can take 180 seconds and not 45, because a model that thinks can need longer.
 - **Grades:** a separate job of that pipeline scores the diagnosis with the judge of SREGym.
+- **Pull requests:** that pipeline opens a pull request with the recording and its grade.
+- **Benchmark:** a separate pipeline runs the agent on the 17 problems of SREGym Lite, and writes a page that shows where it stands.
 
 ## 0.4.0
 

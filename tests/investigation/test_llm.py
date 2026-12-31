@@ -64,6 +64,15 @@ def error(status: int, retry_after: Any = None) -> Exception:
     return TransportError(f"provider HTTP {status}", status, retry_after)
 
 
+def test_a_model_that_thinks_gets_more_than_a_minute(monkeypatch: pytest.MonkeyPatch) -> None:
+    model, sent = adapter(monkeypatch, "gemini", openai({"content": "ok"}), role="verifier")
+    model.chat(MESSAGES)
+    # The verifier of a live run did not answer within 45 seconds, three times in a row.
+    assert sent[0]["timeout"] == 180
+    model.chat(MESSAGES, time_limit=20)
+    assert sent[1]["timeout"] <= 20, "the time limit of a phase still counts"
+
+
 def test_only_structured_calls_become_tool_calls(monkeypatch: pytest.MonkeyPatch) -> None:
     text = json.dumps({"tool_calls": [{"name": "search_logs", "arguments": {"service": "records"}}]})
     model, _ = adapter(monkeypatch, "openai", openai({"content": text}))

@@ -88,7 +88,7 @@ python -m tests.mutation
 
 ## Limits
 
-- **The quality of the diagnoses is not measured yet.** No test here says how often a live model finds the right cause.
+- **The quality of the diagnoses is not measured yet.** A [benchmark](benchmarks/sregym-lite/README.md) with the 17 problems of SREGym Lite is ready, and its page shows the result after the first run.
 - **The console and the alert intake have no login.** They listen on `127.0.0.1`. Put a proxy with a login in front before you open them to a network.
 - **Logs go to the model provider as they are.** [docs/security.md](docs/security.md) says what is hidden and what is not.
 - **One installation repairs one Kubernetes namespace.**
