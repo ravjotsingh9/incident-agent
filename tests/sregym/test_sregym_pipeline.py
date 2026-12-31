@@ -208,7 +208,7 @@ def test_a_run_is_recorded_frozen_and_saved(pipeline: Any, capture: Path, tmp_pa
     assert frozen == tmp_path / "frozen" / "sregym-memory-quota.json"
     recorded = json.loads(frozen.read_text(encoding="utf-8"))
     assert recorded["task_id"] == "sregym-memory-quota" and "must specify memory" in recorded["final_answer"]
-    assert len({call["model"] for call in recorded["llm_calls"]}) == 2, "the verifier has a model of its own"
+    assert {call["model"] for call in recorded["llm_calls"]} == {"gemini-3.5-flash-lite"}
     # The cluster is gone, and `record` already replayed the run without it.
     assert "delete cluster" in calls["kind"].read_text() and not (capture / "kubeconfig").exists()
     assert "key-for-the-stand-in" not in frozen.read_text(encoding="utf-8")

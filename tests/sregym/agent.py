@@ -26,6 +26,8 @@ SYSTEM = System(name="sregym", environment=KUBERNETES)
 # The same for a recording and its replay, because the limits and the names of the models decide what the agent does.
 SETTINGS = {
     "LLM_PROVIDER": "gemini",
+    # The default verifier, `gemini-3.8-flash`, thinks for longer and costs more. With this one, every role has one model.
+    "LLM_VERIFIER_MODEL": "gemini-3.5-flash-lite",
     # The survey of a cluster needs more than the defaults.
     "INVESTIGATION_TOKEN_CAP": "600000",
     "INVESTIGATION_ASSESS_SECONDS": "120",
