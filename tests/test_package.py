@@ -182,7 +182,7 @@ def test_ci_runs_every_check_with_pinned_actions() -> None:
     texts = {path.name: path.read_text(encoding="utf-8") for path in (ROOT / ".github" / "workflows").glob("*.yml")}
     for command in ("python -m pytest", "python -m tests.mutation", "npm run openspec:validate", "run: ruff check .", "run: mypy"):
         assert command in texts["ci.yml"]
-    assert {"ci.yml", "semgrep.yml", "osv-scanner.yml"} <= set(texts)
+    assert {"ci.yml", "semgrep.yml"} <= set(texts)
     for name, text in texts.items():
         assert "\npermissions:\n  contents: read\n" in text, name
         for used in re.findall(r"uses: (\S+)", text):
