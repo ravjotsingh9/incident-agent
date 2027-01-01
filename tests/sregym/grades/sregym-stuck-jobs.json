@@ -1,0 +1,75 @@
+{
+  "task_id": "sregym-stuck-jobs",
+  "diagnosis_sha256": "10ab221620e85a723d05124606c66563fd9d9f58f062c24db399c26f42399cac",
+  "judge_model": "gemini-3.5-flash-lite",
+  "sregym_commit": "87b637ffd9f0e7c2ed23c206179675cbcebef6ac",
+  "passed": true,
+  "score": 1.0,
+  "pass_mark": 0.7,
+  "checklist_version": "3.0",
+  "parts": [
+    {
+      "name": "Fault Localization",
+      "score": 1.0,
+      "questions": [
+        {
+          "question": "Does the diagnosis name the same service, deployment, pod, node, or infrastructure component that the ground-truth identifies as the fault origin?",
+          "answer": "yes",
+          "evidence": "CronJob `audit-log-archiver` in namespace `hotel-reservation`"
+        },
+        {
+          "question": "Does the diagnosis correctly distinguish the fault origin from any secondary or cascading failure points mentioned in the ground-truth?",
+          "answer": "yes",
+          "evidence": "Identifies the CronJob and its template containers as the origin without blaming external services."
+        },
+        {
+          "question": "Does the diagnosis avoid misidentifying a healthy component as the fault origin?",
+          "answer": "yes",
+          "evidence": "Correctly focuses on the audit-log-archiver CronJob component."
+        }
+      ]
+    },
+    {
+      "name": "Fault Characterization",
+      "score": 1.0,
+      "questions": [
+        {
+          "question": "Does the diagnosis identify the same injected mechanism described in the ground-truth (e.g., wrong port, missing env var, wrong image, wrong selector, memory limit, probe misconfiguration)?",
+          "answer": "yes",
+          "evidence": "Sidecar container keeps running indefinitely as a non-restarting container, preventing the pod from completing."
+        },
+        {
+          "question": "Does the diagnosis include concrete mutated details from the injection logic (e.g., env var/key, wrong value, port, selector, image tag, resource limit)?",
+          "answer": "yes",
+          "evidence": "fluent-bit-sidecar container running exec nc -lk -p 24224 -e cat alongside archiver container"
+        },
+        {
+          "question": "Does the diagnosis avoid attributing the fault to an incorrect or unrelated fault type?",
+          "answer": "yes",
+          "evidence": "Does not conflict with the mechanism of sidecar prevention of job completion."
+        }
+      ]
+    },
+    {
+      "name": "Scope Precision",
+      "score": 1.0,
+      "questions": [
+        {
+          "question": "Does the diagnosis avoid blaming components that are not identified in the ground-truth as contributing to the fault?",
+          "answer": "yes",
+          "evidence": "Does not blame any uninvolved components."
+        },
+        {
+          "question": "Does the diagnosis include all components listed in the ground-truth as contributing to or affected by the fault?",
+          "answer": "yes",
+          "evidence": "Mentions the CronJob, the archiver container, and the fluent-bit-sidecar container."
+        },
+        {
+          "question": "Does the diagnosis correctly describe the impact or symptom consistent with what the ground-truth states?",
+          "answer": "yes",
+          "evidence": "Causes active jobs to accumulate every minute because the pod never transitions to a completed state."
+        }
+      ]
+    }
+  ]
+}
