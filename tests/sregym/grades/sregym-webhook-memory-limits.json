@@ -1,0 +1,75 @@
+{
+  "task_id": "sregym-webhook-memory-limits",
+  "diagnosis_sha256": "f55447321817fd6e69a78b4d69d3b876efefd0d17b1d6f0ca0a0ba4ab7a898c2",
+  "judge_model": "gemini-3.5-flash-lite",
+  "sregym_commit": "87b637ffd9f0e7c2ed23c206179675cbcebef6ac",
+  "passed": false,
+  "score": 0.11,
+  "pass_mark": 0.7,
+  "checklist_version": "3.0",
+  "parts": [
+    {
+      "name": "Fault Localization",
+      "score": 0.33,
+      "questions": [
+        {
+          "question": "Does the diagnosis name the same service, deployment, pod, node, or infrastructure component that the ground-truth identifies as the fault origin?",
+          "answer": "yes",
+          "evidence": "Admission webhooks such as 'gatekeeper-mutating-webhook-configuration'..."
+        },
+        {
+          "question": "Does the diagnosis correctly distinguish the fault origin from any secondary or cascading failure points mentioned in the ground-truth?",
+          "answer": "no",
+          "evidence": "Blames multiple admission webhooks and an unresponsive backend service."
+        },
+        {
+          "question": "Does the diagnosis avoid misidentifying a healthy component as the fault origin?",
+          "answer": "no",
+          "evidence": "Blames multiple unrelated webhooks and a non-existent failing backend service."
+        }
+      ]
+    },
+    {
+      "name": "Fault Characterization",
+      "score": 0.0,
+      "questions": [
+        {
+          "question": "Does the diagnosis identify the same injected mechanism described in the ground-truth (e.g., wrong port, missing env var, wrong image, wrong selector, memory limit, probe misconfiguration)?",
+          "answer": "no",
+          "evidence": "Claims backend service is unresponsive causing API server timeouts."
+        },
+        {
+          "question": "Does the diagnosis include concrete mutated details from the injection logic (e.g., env var/key, wrong value, port, selector, image tag, resource limit)?",
+          "answer": "no",
+          "evidence": "Describes timeouts and failure of volume/configmap mounts rather than memory limit patches."
+        },
+        {
+          "question": "Does the diagnosis avoid attributing the fault to an incorrect or unrelated fault type?",
+          "answer": "no",
+          "evidence": "Attributes fault to backend service unresponsiveness instead of webhook resource injection."
+        }
+      ]
+    },
+    {
+      "name": "Scope Precision",
+      "score": 0.0,
+      "questions": [
+        {
+          "question": "Does the diagnosis avoid blaming components that are not identified in the ground-truth as contributing to the fault?",
+          "answer": "no",
+          "evidence": "Blames cert-manager, istio, kyverno, and linkerd webhooks which are not part of the ground truth."
+        },
+        {
+          "question": "Does the diagnosis include all components listed in the ground-truth as contributing to or affected by the fault?",
+          "answer": "no",
+          "evidence": "Misses the specific mutating webhook configuration causing memory overwrites."
+        },
+        {
+          "question": "Does the diagnosis correctly describe the impact or symptom consistent with what the ground-truth states?",
+          "answer": "no",
+          "evidence": "Describes volume/configmap mount timeouts instead of OOMKills due to memory limit overrides."
+        }
+      ]
+    }
+  ]
+}
